@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OrderItemTest {
 
     private Order openOrder() {
-        return Order.open(UUID.randomUUID(), null, null, "MXN");
+        return Order.openForStore(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), null, "MXN");
     }
 
     @Test

@@ -14,9 +14,9 @@ class LivePurchaseAdapter implements LivePurchasePort {
 
     @Override
     public Order placeItem(LivePurchaseCommand cmd) {
-        return placeOrderItemUseCase.placeItem(new PlaceOrderItemUseCase.PlaceOrderItemCommand(
+        return placeOrderItemUseCase.placeItem(PlaceOrderItemUseCase.PlaceOrderItemCommand.forLive(
                 cmd.buyerId(),
-                cmd.storeId(),
+                cmd.sellerId(),
                 cmd.liveSessionId(),
                 cmd.productId(),
                 cmd.variantId(),

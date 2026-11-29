@@ -27,6 +27,8 @@ class OrderForReviewAdapter implements LoadOrderForReviewPort {
                     order.getId(),
                     order.getBuyerId(),
                     order.getStoreId(),
+                    order.getSellerId(),
+                    order.getSalesChannel(),
                     order.getStatus() == OrderStatus.DELIVERED,
                     items);
         });

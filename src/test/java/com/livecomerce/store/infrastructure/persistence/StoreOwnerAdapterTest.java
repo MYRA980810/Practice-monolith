@@ -40,20 +40,20 @@ class StoreOwnerAdapterTest {
     }
 
     @Test
-    void findStoreIdBySellerId_returnsTheSellersStoreId() {
-        var sellerId = UUID.randomUUID();
-        var store = Store.create(sellerId, "My Store", "my-store", null, null);
-        when(loadStorePort.loadByUserId(sellerId)).thenReturn(Optional.of(store));
+    void findSellerIdByStoreId_returnsTheStoreOwner() {
+        var ownerId = UUID.randomUUID();
+        var store = Store.create(ownerId, "My Store", "my-store", null, null);
+        when(loadStorePort.loadById(store.getId())).thenReturn(Optional.of(store));
 
-        assertThat(adapter.findStoreIdBySellerId(sellerId)).contains(store.getId());
+        assertThat(adapter.findSellerIdByStoreId(store.getId())).contains(ownerId);
     }
 
     @Test
-    void findStoreIdBySellerId_sellerWithoutStore_returnsEmpty() {
-        var sellerId = UUID.randomUUID();
-        when(loadStorePort.loadByUserId(sellerId)).thenReturn(Optional.empty());
+    void findSellerIdByStoreId_unknownStore_returnsEmpty() {
+        var storeId = UUID.randomUUID();
+        when(loadStorePort.loadById(storeId)).thenReturn(Optional.empty());
 
-        assertThat(adapter.findStoreIdBySellerId(sellerId)).isEmpty();
+        assertThat(adapter.findSellerIdByStoreId(storeId)).isEmpty();
     }
 
     @Test

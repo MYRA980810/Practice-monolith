@@ -63,6 +63,7 @@ class LiveBuyControllerTest {
     @MockitoBean ExitLiveUseCase exitLiveUseCase;
 
     private static final UUID BUYER_ID        = UUID.randomUUID();
+    private static final UUID SELLER_ID = UUID.randomUUID();
     private static final UUID STORE_ID        = UUID.randomUUID();
     private static final UUID LIVE_ID         = UUID.randomUUID();
     private static final UUID LIVE_PRODUCT_ID = UUID.randomUUID();
@@ -87,7 +88,7 @@ class LiveBuyControllerTest {
     }
 
     private static Order buildOrder() {
-        var order = Order.open(BUYER_ID, STORE_ID, LIVE_ID, "MXN");
+        var order = Order.openForLive(BUYER_ID, SELLER_ID, LIVE_ID, STORE_ID, "MXN");
         order.addItem(UUID.randomUUID(), UUID.randomUUID(), "Product", new BigDecimal("99.00"), "MXN", 1, 10, OrderItemType.HOT_PRODUCT);
         return order;
     }
