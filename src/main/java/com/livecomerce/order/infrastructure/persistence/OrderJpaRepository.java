@@ -2,11 +2,16 @@ package com.livecomerce.order.infrastructure.persistence;
 
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderItemStatus;
+import com.livecomerce.order.domain.OrderItemType;
 import com.livecomerce.order.domain.OrderStatus;
+import com.livecomerce.order.domain.SalesChannel;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -57,4 +62,42 @@ interface OrderJpaRepository extends JpaRepository<Order, UUID> {
               AND i.reservedUntil < CURRENT_TIMESTAMP
             """)
     List<Order> findOrdersWithExpiredReservations(@Param("itemStatus") OrderItemStatus itemStatus);
+
+    /** Paid GMV of a seller in one channel since a moment; {@code null} when there are no sales. */
+    @Query("""
+            SELECT SUM(i.subtotal) FROM OrderItem i JOIN i.order o
+            WHERE o.sellerId = :sellerId
+              AND o.salesChannel = :channel
+              AND o.status IN :statuses
+              AND o.paidAt >= :since
+              AND i.status = :itemStatus
+              AND i.itemType <> :excludedItemType
+            """)
+    BigDecimal sumPaidGmv(
+            @Param("sellerId") UUID sellerId,
+            @Param("channel") SalesChannel channel,
+            @Param("statuses") Collection<OrderStatus> statuses,
+            @Param("since") OffsetDateTime since,
+            @Param("itemStatus") OrderItemStatus itemStatus,
+            @Param("excludedItemType") OrderItemType excludedItemType);
+
+    /** {@link #sumPaidGmv} leaving one order out (the one being paid). */
+    @Query("""
+            SELECT SUM(i.subtotal) FROM OrderItem i JOIN i.order o
+            WHERE o.sellerId = :sellerId
+              AND o.salesChannel = :channel
+              AND o.status IN :statuses
+              AND o.paidAt >= :since
+              AND i.status = :itemStatus
+              AND i.itemType <> :excludedItemType
+              AND o.id <> :excludedOrderId
+            """)
+    BigDecimal sumPaidGmvExcluding(
+            @Param("sellerId") UUID sellerId,
+            @Param("channel") SalesChannel channel,
+            @Param("statuses") Collection<OrderStatus> statuses,
+            @Param("since") OffsetDateTime since,
+            @Param("itemStatus") OrderItemStatus itemStatus,
+            @Param("excludedItemType") OrderItemType excludedItemType,
+            @Param("excludedOrderId") UUID excludedOrderId);
 }

@@ -393,4 +393,49 @@ class OrderControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.type").value("https://livecomerce.com/errors/invalid-order-state"));
     }
+
+    // --- frozen commission: visible to the seller, never to the buyer ---
+
+    private static Order buildPaidOrderWithCommission() {
+        var order = Order.openForLive(BUYER_ID, SELLER_ID, LIVE_ID, STORE_ID, "MXN");
+        var item = order.addItem(UUID.randomUUID(), UUID.randomUUID(), "Playera Roja", new BigDecimal("200.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
+        order.confirmItemPayment(item.getId());
+        order.finalizeWith("Calle 123");
+        order.freezeCommission(new BigDecimal("0.08"));
+        return order;
+    }
+
+    @Test
+    void getById_asBuyer_neverExposesTheCommission() throws Exception {
+        when(getOrderUseCase.getById(ORDER_ID, BUYER_ID)).thenReturn(buildPaidOrderWithCommission());
+
+        mvc.perform(get("/api/orders/{id}", ORDER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAID"))
+                .andExpect(jsonPath("$.commissionRate").doesNotExist())
+                .andExpect(jsonPath("$.commissionAmount").doesNotExist());
+    }
+
+    @Test
+    void getById_asTheOrdersSeller_exposesTheFrozenCommission() throws Exception {
+        setPrincipal(SELLER_ID, "ROLE_SELLER");
+        when(getOrderUseCase.getById(ORDER_ID, SELLER_ID)).thenReturn(buildPaidOrderWithCommission());
+
+        mvc.perform(get("/api/orders/{id}", ORDER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.commissionRate").value(0.08))
+                .andExpect(jsonPath("$.commissionAmount").value(16.00));
+    }
+
+    @Test
+    void readyToShip_exposesTheFrozenCommissionToTheSeller() throws Exception {
+        setPrincipal(SELLER_ID, "ROLE_SELLER");
+        when(getOrderUseCase.getReadyToShipByLive(SELLER_ID, LIVE_ID))
+                .thenReturn(new ReadyToShipResult(List.of(buildPaidOrderWithCommission()), java.util.Map.of()));
+
+        mvc.perform(get("/api/orders").param("liveSessionId", LIVE_ID.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].commissionRate").value(0.08))
+                .andExpect(jsonPath("$[0].commissionAmount").value(16.00));
+    }
 }

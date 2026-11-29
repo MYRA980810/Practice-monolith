@@ -6,6 +6,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.springframework.data.domain.Persistable;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -56,6 +58,21 @@ public class Order implements Persistable<UUID> {
 
     @Column(name = "tracking_number", length = 100)
     private String trackingNumber;
+
+    /** When the order became {@link OrderStatus#PAID}; null while OPEN and for CANCELLED orders. */
+    @Column(name = "paid_at")
+    private OffsetDateTime paidAt;
+
+    /**
+     * Commission rate the seller pays on this order (fraction, e.g. 0.08), frozen when the order
+     * becomes PAID and never recomputed. Null until then.
+     */
+    @Column(name = "commission_rate", precision = 5, scale = 4)
+    private BigDecimal commissionRate;
+
+    /** {@link #paidSubtotal()} × {@link #commissionRate}, HALF_UP to the cent. Null until PAID. */
+    @Column(name = "commission_amount", precision = 12, scale = 2)
+    private BigDecimal commissionAmount;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
@@ -122,7 +139,7 @@ public class Order implements Persistable<UUID> {
     }
 
     public OrderItem addItem(UUID productId, UUID variantId, String productName,
-                             java.math.BigDecimal unitPrice, String currency,
+                             BigDecimal unitPrice, String currency,
                              int qty, int ttlMinutes, OrderItemType itemType) {
         var item = OrderItem.reserve(this, productId, variantId, productName, unitPrice, currency, qty, ttlMinutes, itemType);
         this.items.add(item);
@@ -149,10 +166,46 @@ public class Order implements Persistable<UUID> {
         var expired = expireReservedItems(OffsetDateTime.now());
         boolean hasPaidItems = items.stream()
                 .anyMatch(i -> i.getStatus() == OrderItemStatus.PAID);
+        var now = OffsetDateTime.now();
         this.status           = hasPaidItems ? OrderStatus.PAID : OrderStatus.CANCELLED;
+        this.paidAt           = hasPaidItems ? now : null;
         this.shippingAddress  = shippingAddress;
-        this.updatedAt        = OffsetDateTime.now();
+        this.updatedAt        = now;
         return expired;
+    }
+
+    /**
+     * The products the buyer actually paid for: the sum of PAID product items' subtotals.
+     * {@link OrderItemType#SHIPPING} items never count (neither for GMV nor for commission).
+     */
+    public BigDecimal paidSubtotal() {
+        return items.stream()
+                .filter(i -> i.getStatus() == OrderItemStatus.PAID)
+                .filter(i -> i.getItemType() != OrderItemType.SHIPPING)
+                .map(OrderItem::getSubtotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /**
+     * Freezes the commission on a paid order: stores {@code rate} and {@code paidSubtotal × rate}
+     * rounded HALF_UP to the cent. Frozen once: if a commission is already set this is a no-op, so
+     * a replayed or duplicated transition never reprices the order.
+     *
+     * @return {@code true} if the commission was frozen now, {@code false} if it already was
+     * @throws IllegalStateException if the order has never been paid (OPEN or CANCELLED)
+     */
+    public boolean freezeCommission(BigDecimal rate) {
+        Objects.requireNonNull(rate, "rate is required");
+        if (this.commissionRate != null) {
+            return false;
+        }
+        if (this.status == OrderStatus.OPEN || this.status == OrderStatus.CANCELLED) {
+            throw new IllegalStateException("Cannot freeze the commission of an order with status: " + this.status);
+        }
+        this.commissionRate   = rate;
+        this.commissionAmount = paidSubtotal().multiply(rate).setScale(2, RoundingMode.HALF_UP);
+        this.updatedAt        = OffsetDateTime.now();
+        return true;
     }
 
     public void markShipped(String trackingNumber) {

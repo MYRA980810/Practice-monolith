@@ -110,6 +110,23 @@ order:
     ttl-minutes: ${ORDER_RESERVATION_TTL_MINUTES:10}
     expiry-check-ms: ${ORDER_RESERVATION_EXPIRY_CHECK_MS:60000}
 
+# Continuous seller commission (order module). The tier is picked by the seller's monthly-average
+# GMV in that channel = GMV of the last 90 days / 3. Each min-monthly-gmv (MXN) is inclusive: exactly
+# 15000 already pays the 15000 tier. Validated at startup: first tier at 0, strictly ascending
+# thresholds (max 2 decimals), rates strictly between 0 and 1 (max 4 decimals).
+commission:
+  live:
+    tiers:
+      - { min-monthly-gmv: 0,      rate: 0.08 }
+      - { min-monthly-gmv: 15000,  rate: 0.05 }
+      - { min-monthly-gmv: 50000,  rate: 0.03 }
+      - { min-monthly-gmv: 150000, rate: 0.015 }
+  store:
+    tiers:
+      - { min-monthly-gmv: 0,     rate: 0.075 }
+      - { min-monthly-gmv: 15000, rate: 0.065 }
+      - { min-monthly-gmv: 50000, rate: 0.055 }
+
 app:
   frontend-url: ${FRONTEND_URL:http://localhost:3000}
   cookie:
