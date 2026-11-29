@@ -49,7 +49,7 @@ class GetSellerProfileServiceTest {
         when(cityPort.loadDefaultAddressCity(SELLER_ID)).thenReturn(Optional.of("Guadalajara"));
         when(livesPort.countEndedLives(SELLER_ID)).thenReturn(12L);
         when(ratingPort.loadRating(SELLER_ID)).thenReturn(Optional.of(new SellerRating(4.6, 37)));
-        when(storePort.loadListedStore(SELLER_ID)).thenReturn(Optional.of(new SellerStore("jane-shop", "Jane Shop")));
+        when(storePort.loadStoreOpenForSales(SELLER_ID)).thenReturn(Optional.of(new SellerStore("jane-shop", "Jane Shop")));
 
         var profile = service.getProfile(SELLER_ID);
 
@@ -63,7 +63,7 @@ class GetSellerProfileServiceTest {
         when(cityPort.loadDefaultAddressCity(SELLER_ID)).thenReturn(Optional.empty());
         when(livesPort.countEndedLives(SELLER_ID)).thenReturn(0L);
         when(ratingPort.loadRating(SELLER_ID)).thenReturn(Optional.empty());
-        when(storePort.loadListedStore(SELLER_ID)).thenReturn(Optional.empty());
+        when(storePort.loadStoreOpenForSales(SELLER_ID)).thenReturn(Optional.empty());
 
         var profile = service.getProfile(SELLER_ID);
 
@@ -96,7 +96,7 @@ class GetSellerProfileServiceTest {
         when(cityPort.loadDefaultAddressCity(SELLER_ID)).thenThrow(new IllegalStateException("boom"));
         when(livesPort.countEndedLives(SELLER_ID)).thenReturn(3L);
         when(ratingPort.loadRating(SELLER_ID)).thenReturn(Optional.of(new SellerRating(4.0, 2)));
-        when(storePort.loadListedStore(SELLER_ID)).thenReturn(Optional.of(new SellerStore("s", "S")));
+        when(storePort.loadStoreOpenForSales(SELLER_ID)).thenReturn(Optional.of(new SellerStore("s", "S")));
 
         var profile = service.getProfile(SELLER_ID);
 
@@ -112,7 +112,7 @@ class GetSellerProfileServiceTest {
         when(cityPort.loadDefaultAddressCity(SELLER_ID)).thenReturn(Optional.of("León"));
         when(livesPort.countEndedLives(SELLER_ID)).thenThrow(new IllegalStateException("boom"));
         when(ratingPort.loadRating(SELLER_ID)).thenReturn(Optional.empty());
-        when(storePort.loadListedStore(SELLER_ID)).thenReturn(Optional.empty());
+        when(storePort.loadStoreOpenForSales(SELLER_ID)).thenReturn(Optional.empty());
 
         var profile = service.getProfile(SELLER_ID);
 
@@ -125,7 +125,7 @@ class GetSellerProfileServiceTest {
         when(cityPort.loadDefaultAddressCity(SELLER_ID)).thenReturn(Optional.empty());
         when(livesPort.countEndedLives(SELLER_ID)).thenReturn(1L);
         when(ratingPort.loadRating(SELLER_ID)).thenThrow(new IllegalStateException("boom"));
-        when(storePort.loadListedStore(SELLER_ID)).thenReturn(Optional.empty());
+        when(storePort.loadStoreOpenForSales(SELLER_ID)).thenReturn(Optional.empty());
 
         var profile = service.getProfile(SELLER_ID);
 
@@ -139,7 +139,7 @@ class GetSellerProfileServiceTest {
         when(cityPort.loadDefaultAddressCity(SELLER_ID)).thenReturn(Optional.empty());
         when(livesPort.countEndedLives(SELLER_ID)).thenReturn(1L);
         when(ratingPort.loadRating(SELLER_ID)).thenReturn(Optional.empty());
-        when(storePort.loadListedStore(SELLER_ID)).thenThrow(new IllegalStateException("boom"));
+        when(storePort.loadStoreOpenForSales(SELLER_ID)).thenThrow(new IllegalStateException("boom"));
 
         var profile = service.getProfile(SELLER_ID);
 

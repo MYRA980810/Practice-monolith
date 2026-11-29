@@ -8,6 +8,9 @@ public interface LoadSellerStorePort {
 
     record SellerStore(String slug, String name) {}
 
-    /** The seller's store, only while it is publicly listable; empty otherwise or when there is none. */
-    Optional<SellerStore> loadListedStore(UUID sellerId);
+    /**
+     * The seller's store only while it is open for sales: active, not suspended and not
+     * temporarily closed. Empty when the seller has no store or it is not open for sales.
+     */
+    Optional<SellerStore> loadStoreOpenForSales(UUID sellerId);
 }

@@ -51,7 +51,7 @@ class SellerProfileStoreAdaptersTest {
 
     @Nested
     @ExtendWith(MockitoExtension.class)
-    class ListedStore {
+    class StoreOpenForSales {
 
         @Mock LoadStorePort loadStorePort;
 
@@ -62,44 +62,44 @@ class SellerProfileStoreAdaptersTest {
         }
 
         @Test
-        void loadListedStore_openStore_returnsSlugAndName() {
+        void loadStoreOpenForSales_openStore_returnsSlugAndName() {
             when(loadStorePort.loadByUserId(SELLER_ID)).thenReturn(Optional.of(store()));
 
-            assertThat(adapter.loadListedStore(SELLER_ID)).contains(new SellerStore("jane-shop", "Jane Shop"));
+            assertThat(adapter.loadStoreOpenForSales(SELLER_ID)).contains(new SellerStore("jane-shop", "Jane Shop"));
         }
 
         @Test
-        void loadListedStore_noStore_isEmpty() {
+        void loadStoreOpenForSales_noStore_isEmpty() {
             when(loadStorePort.loadByUserId(SELLER_ID)).thenReturn(Optional.empty());
 
-            assertThat(adapter.loadListedStore(SELLER_ID)).isEmpty();
+            assertThat(adapter.loadStoreOpenForSales(SELLER_ID)).isEmpty();
         }
 
         @Test
-        void loadListedStore_deactivatedStore_isEmpty() {
+        void loadStoreOpenForSales_deactivatedStore_isEmpty() {
             var store = store();
             store.deactivate();
             when(loadStorePort.loadByUserId(SELLER_ID)).thenReturn(Optional.of(store));
 
-            assertThat(adapter.loadListedStore(SELLER_ID)).isEmpty();
+            assertThat(adapter.loadStoreOpenForSales(SELLER_ID)).isEmpty();
         }
 
         @Test
-        void loadListedStore_temporarilyClosedStore_isEmpty() {
+        void loadStoreOpenForSales_temporarilyClosedStore_isEmpty() {
             var store = store();
             store.closeTemporarily();
             when(loadStorePort.loadByUserId(SELLER_ID)).thenReturn(Optional.of(store));
 
-            assertThat(adapter.loadListedStore(SELLER_ID)).isEmpty();
+            assertThat(adapter.loadStoreOpenForSales(SELLER_ID)).isEmpty();
         }
 
         @Test
-        void loadListedStore_suspendedStore_isEmpty() {
+        void loadStoreOpenForSales_suspendedStore_isEmpty() {
             var store = store();
             store.suspend(SuspensionReason.POLICY_VIOLATION);
             when(loadStorePort.loadByUserId(SELLER_ID)).thenReturn(Optional.of(store));
 
-            assertThat(adapter.loadListedStore(SELLER_ID)).isEmpty();
+            assertThat(adapter.loadStoreOpenForSales(SELLER_ID)).isEmpty();
         }
     }
 }

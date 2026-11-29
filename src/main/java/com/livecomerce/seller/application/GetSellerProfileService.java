@@ -48,7 +48,7 @@ public class GetSellerProfileService implements GetSellerProfileUseCase {
         Long livesCount = safely("livesCount", sellerId, () -> livesPort.countEndedLives(sellerId));
         // null = the source failed; empty = no reviews yet (reviewCount 0, no average).
         Optional<SellerRating> rating = safely("rating", sellerId, () -> ratingPort.loadRating(sellerId));
-        StoreRef store = safely("store", sellerId, () -> storePort.loadListedStore(sellerId)
+        StoreRef store = safely("store", sellerId, () -> storePort.loadStoreOpenForSales(sellerId)
                 .map(s -> new StoreRef(s.slug(), s.name()))
                 .orElse(null));
 

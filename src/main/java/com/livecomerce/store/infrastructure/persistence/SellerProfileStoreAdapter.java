@@ -22,7 +22,7 @@ class SellerProfileStoreAdapter implements LoadSellerStorePort {
     private final LoadStorePort loadStorePort;
 
     @Override
-    public Optional<SellerStore> loadListedStore(UUID sellerId) {
+    public Optional<SellerStore> loadStoreOpenForSales(UUID sellerId) {
         return loadStorePort.loadByUserId(sellerId)
                 .filter(Store::isOpenForSales)
                 .map(store -> new SellerStore(store.getSlug(), store.getName()));
