@@ -12,15 +12,18 @@ import com.livecomerce.seller.application.query.SellerProfileView;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.CannotCreateTransactionException;
 
+import java.sql.SQLTransientConnectionException;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -35,12 +38,13 @@ class GetSellerProfileServiceTest {
     @Mock LoadSellerRatingPort      ratingPort;
     @Mock LoadSellerStorePort       storePort;
 
-    @InjectMocks GetSellerProfileService service;
+    GetSellerProfileService service;
 
     @BeforeEach
-    void knownSeller() {
+    void setUp() {
+        service = new GetSellerProfileService(identityPort, cityPort, livesPort, ratingPort, storePort);
         // lenient: the not-found tests replace it
-        org.mockito.Mockito.lenient().when(identityPort.loadSeller(SELLER_ID))
+        lenient().when(identityPort.loadSeller(SELLER_ID))
                 .thenReturn(Optional.of(new SellerIdentity("jane-doe", "https://cdn/avatar.png")));
     }
 
@@ -90,6 +94,8 @@ class GetSellerProfileServiceTest {
         assertThatThrownBy(() -> service.getProfile(SELLER_ID))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    // --- ordinary failures: per-field fallback, the other lookups still run ---
 
     @Test
     void getProfile_cityFailure_leavesOnlyCityNull() {
@@ -145,5 +151,44 @@ class GetSellerProfileServiceTest {
 
         assertThat(profile.store()).isNull();
         assertThat(profile.livesCount()).isEqualTo(1L);
+    }
+
+    // --- database unavailable: skip the remaining optional lookups ---
+
+    @Test
+    void getProfile_resourceFailure_skipsTheRemainingOptionalLookups() {
+        when(cityPort.loadDefaultAddressCity(SELLER_ID))
+                .thenThrow(new DataAccessResourceFailureException("Unable to acquire JDBC Connection"));
+
+        var profile = service.getProfile(SELLER_ID);
+
+        assertThat(profile).isEqualTo(new SellerProfileView(
+                SELLER_ID, "jane-doe", "https://cdn/avatar.png", null, null, null, null, null));
+        verifyNoInteractions(livesPort, ratingPort, storePort);
+    }
+
+    @Test
+    void getProfile_resourceFailureMidway_keepsTheFieldsAlreadyLoaded() {
+        when(cityPort.loadDefaultAddressCity(SELLER_ID)).thenReturn(Optional.of("León"));
+        when(livesPort.countEndedLives(SELLER_ID))
+                .thenThrow(new CannotCreateTransactionException("Could not open JPA EntityManager for transaction"));
+
+        var profile = service.getProfile(SELLER_ID);
+
+        assertThat(profile.city()).isEqualTo("León");
+        assertThat(profile.livesCount()).isNull();
+        assertThat(profile.reviewCount()).isNull();
+        assertThat(profile.store()).isNull();
+        verifyNoInteractions(ratingPort, storePort);
+    }
+
+    @Test
+    void getProfile_connectionTimeoutWrappedInAnotherException_isAlsoAResourceFailure() {
+        when(cityPort.loadDefaultAddressCity(SELLER_ID)).thenThrow(new IllegalStateException("wrapped",
+                new SQLTransientConnectionException("HikariPool-1 - Connection is not available")));
+
+        service.getProfile(SELLER_ID);
+
+        verifyNoInteractions(livesPort, ratingPort, storePort);
     }
 }
