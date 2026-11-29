@@ -48,7 +48,9 @@ graphify query ""   # or
 
 Spring Boot monolith structured as Spring Modulith with hexagonal architecture per bounded context.
 
-Bounded contexts: `auth`, `catalog`, `order`, `store`, `payment`, `logistics`, `live`, `notification`, `analytics`, `cart`, `review`, `media` (the `billing` subscription module was removed; sellers pay a per-order commission)
+Bounded contexts: `auth`, `catalog`, `order`, `store`, `payment`, `logistics`, `live`, `notification`, `analytics`, `cart`, `review`, `media`, `seller` (the `billing` subscription module was removed; sellers pay a per-order commission)
+
+`seller` is a read-only module (public seller profile) that depends on no business module: it declares its own outbound ports at its root package and the owning modules (`auth`, `store`, `live`, `review`) implement them.
 
 Each context follows: `api` → `application` (use cases + services) → `domain` → `infrastructure`
 

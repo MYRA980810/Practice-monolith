@@ -30,6 +30,7 @@ class ReviewSellerPersistenceTest {
 
     @Autowired ReviewJpaRepository reviewRepository;
     @Autowired ReviewStoreOwnerRepository storeOwnerRepository;
+    @Autowired ProductRatingJpaRepository productRatingRepository;
     @Autowired StoreOwnerRatingQuery storeOwnerRatingQuery;
     @Autowired JdbcTemplate jdbc;
 
@@ -120,10 +121,26 @@ class ReviewSellerPersistenceTest {
 
         var rows = reviewRepository.aggregateBySellerIds(Set.of(sellerA, sellerB));
 
-        assertThat(rows).hasSize(2);
-        var rowA = rows.stream().filter(r -> r[0].equals(sellerA)).findFirst().orElseThrow();
-        assertThat(((Number) rowA[1]).doubleValue()).isEqualTo(4.5);
-        assertThat(((Number) rowA[2]).longValue()).isEqualTo(2);
+        assertThat(rows).containsExactlyInAnyOrder(
+                new RatingAggregate(sellerA, 4.5, 2L),
+                new RatingAggregate(sellerB, 2.0, 1L));
+    }
+
+    @Test
+    void aggregateByProductIds_averagesAndCountsPerProduct() {
+        var sellerId = seedUser("SELLER");
+        var storeId  = seedStore(sellerId);
+        var productA = seedProduct(storeId);
+        var productB = seedProduct(storeId);
+        seedProductRating(sellerId, storeId, productA, 5);
+        seedProductRating(sellerId, storeId, productA, 2);
+        seedProductRating(sellerId, storeId, productB, 4);
+
+        var rows = productRatingRepository.aggregateByProductIds(Set.of(productA, productB));
+
+        assertThat(rows).containsExactlyInAnyOrder(
+                new RatingAggregate(productA, 3.5, 2L),
+                new RatingAggregate(productB, 4.0, 1L));
     }
 
     // --- seeding helpers ---
@@ -158,6 +175,29 @@ class ReviewSellerPersistenceTest {
                 VALUES (?, ?, ?, ?, ?, 'LIVE', 'DELIVERED')
                 """, orderId, buyerId, liveId, storeId, sellerId);
         return orderId;
+    }
+
+    private UUID seedProduct(UUID storeId) {
+        var productId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO products (id, store_id, name, base_price)
+                VALUES (?, ?, 'Test Product', 10.00)
+                """, productId, storeId);
+        return productId;
+    }
+
+    /** A review with one product rating; the order item is a variant-less live item, enough for the FK. */
+    private void seedProductRating(UUID sellerId, UUID storeId, UUID productId, int rating) {
+        var buyerId = seedUser("BUYER");
+        var orderId = seedLiveOrder(buyerId, sellerId, storeId);
+        var orderItemId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO order_items (id, order_id, product_name, unit_price, quantity, subtotal, status, item_type)
+                VALUES (?, ?, 'Test Product', 10.00, 1, 10.00, 'PAID', 'HOT_PRODUCT')
+                """, orderItemId, orderId);
+        var review = Review.create(orderId, sellerId, storeId, buyerId, 5, 5, 5, 5, null, false);
+        review.addProductRating(orderItemId, productId, rating);
+        reviewRepository.saveAndFlush(review);
     }
 
     private Review seedReview(UUID sellerId, UUID storeId, int rating) {

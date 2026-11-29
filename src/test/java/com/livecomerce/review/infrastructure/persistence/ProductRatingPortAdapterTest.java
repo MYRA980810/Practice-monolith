@@ -6,7 +6,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -25,7 +24,7 @@ class ProductRatingPortAdapterTest {
     void loadSummaries_mapsRowsToSummaries() {
         var productId = UUID.randomUUID();
         when(productRatingJpaRepository.aggregateByProductIds(Set.of(productId)))
-                .thenReturn(List.<Object[]>of(new Object[]{productId, new BigDecimal("4.80"), 12L}));
+                .thenReturn(List.of(new RatingAggregate(productId, 4.80, 12L)));
 
         var result = adapter.loadSummaries(Set.of(productId));
 

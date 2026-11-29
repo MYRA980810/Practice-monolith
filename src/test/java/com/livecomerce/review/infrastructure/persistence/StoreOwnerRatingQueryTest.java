@@ -6,7 +6,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -35,7 +34,7 @@ class StoreOwnerRatingQueryTest {
         when(storeOwnerRepository.findOwnerIdsByStoreIds(Set.of(storeA, storeB)))
                 .thenReturn(List.of(new Object[]{storeA, ownerA}, new Object[]{storeB, ownerB}));
         when(reviewJpaRepository.aggregateBySellerIds(Set.of(ownerA, ownerB)))
-                .thenReturn(List.<Object[]>of(new Object[]{ownerA, new BigDecimal("4.30"), 7L}));
+                .thenReturn(List.of(new RatingAggregate(ownerA, 4.30, 7L)));
 
         var result = query.loadByStoreIds(Set.of(storeA, storeB));
 
