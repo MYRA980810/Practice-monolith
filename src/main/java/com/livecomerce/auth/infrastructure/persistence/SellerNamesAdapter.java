@@ -27,8 +27,11 @@ class SellerNamesAdapter implements LoadSellerNamesPort {
                 .collect(Collectors.toMap(User::getId, SellerNamesAdapter::displayName));
     }
 
-    /** Alias if set, else the non-blank parts of first + last name; empty when there is nothing. */
-    private static String displayName(User user) {
+    /**
+     * Alias if set, else the non-blank parts of first + last name; empty when there is nothing.
+     * Also used by {@link SellerProfileIdentityAdapter} so a seller has the same name everywhere.
+     */
+    static String displayName(User user) {
         if (user.getAlias() != null && !user.getAlias().isBlank()) {
             return user.getAlias();
         }

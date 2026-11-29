@@ -20,6 +20,8 @@ interface LiveJpaRepository extends JpaRepository<Live, UUID> {
 
     List<Live> findBySellerIdAndStatus(UUID sellerId, LiveStatus status);
 
+    long countBySellerIdAndStatus(UUID sellerId, LiveStatus status);
+
     Optional<Live> findByAgoraChannelId(String agoraChannelId);
 
     Optional<Live> findByIvsChannelArnAndStatusIn(String ivsChannelArn, Collection<LiveStatus> statuses);
