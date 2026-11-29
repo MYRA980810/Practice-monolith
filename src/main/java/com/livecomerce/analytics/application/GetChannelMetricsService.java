@@ -20,12 +20,12 @@ class GetChannelMetricsService implements GetChannelMetricsUseCase {
     private final LoadChannelMetricsPort loadChannelMetricsPort;
 
     @Override
-    public ChannelComparison getChannelComparison(UUID storeId, OffsetDateTime from, OffsetDateTime to) {
-        return loadChannelMetricsPort.loadChannelComparison(storeId, from, to);
+    public ChannelComparison getChannelComparison(UUID sellerId, OffsetDateTime from, OffsetDateTime to) {
+        return loadChannelMetricsPort.loadChannelComparison(sellerId, from, to);
     }
 
     @Override
-    public List<LivePerformance> getLivePerformances(UUID storeId, OffsetDateTime from, OffsetDateTime to) {
-        return loadChannelMetricsPort.loadLivePerformances(storeId, from, to);
+    public List<LivePerformance> getLivePerformances(UUID sellerId, OffsetDateTime from, OffsetDateTime to) {
+        return loadChannelMetricsPort.loadLivePerformances(sellerId, from, to);
     }
 }

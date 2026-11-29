@@ -9,7 +9,7 @@ import java.util.UUID;
 
 public interface LoadChannelMetricsPort {
 
-    ChannelComparison loadChannelComparison(UUID storeId, OffsetDateTime from, OffsetDateTime to);
+    ChannelComparison loadChannelComparison(UUID sellerId, OffsetDateTime from, OffsetDateTime to);
 
-    List<LivePerformance> loadLivePerformances(UUID storeId, OffsetDateTime from, OffsetDateTime to);
+    List<LivePerformance> loadLivePerformances(UUID sellerId, OffsetDateTime from, OffsetDateTime to);
 }

@@ -18,10 +18,10 @@ interface ChannelMetricsRepository extends JpaRepository<OrderSalesEntity, UUID>
                    COUNT(DISTINCT CASE WHEN o.live_id IS NOT NULL THEN o.id END) AS live_orders
             FROM orders o
             JOIN order_items oi ON oi.order_id = o.id AND oi.status = 'PAID'
-            WHERE o.store_id = :storeId
+            WHERE o.seller_id = :sellerId
               AND o.created_at >= :from AND o.created_at < :to
             """, nativeQuery = true)
-    Object[] findChannelComparison(@Param("storeId") UUID storeId,
+    List<Object[]> findChannelComparison(@Param("sellerId") UUID sellerId,
                                     @Param("from") OffsetDateTime from,
                                     @Param("to") OffsetDateTime to);
 
@@ -32,7 +32,7 @@ interface ChannelMetricsRepository extends JpaRepository<OrderSalesEntity, UUID>
                        COALESCE(SUM(oi.quantity), 0) AS units_sold
                 FROM orders o
                 JOIN order_items oi ON oi.order_id = o.id AND oi.status = 'PAID'
-                WHERE o.store_id = :storeId
+                WHERE o.seller_id = :sellerId
                 GROUP BY o.live_id
             ),
             product_agg AS (
@@ -49,12 +49,12 @@ interface ChannelMetricsRepository extends JpaRepository<OrderSalesEntity, UUID>
             FROM lives l
             LEFT JOIN order_agg   oa ON oa.live_id = l.id
             LEFT JOIN product_agg pa ON pa.live_id = l.id
-            WHERE l.seller_id = (SELECT st.user_id FROM stores st WHERE st.id = :storeId)
+            WHERE l.seller_id = :sellerId
               AND l.status = 'ENDED'
               AND l.ended_at >= :from AND l.ended_at < :to
             ORDER BY revenue DESC
             """, nativeQuery = true)
-    List<Object[]> findLivePerformances(@Param("storeId") UUID storeId,
+    List<Object[]> findLivePerformances(@Param("sellerId") UUID sellerId,
                                          @Param("from") OffsetDateTime from,
                                          @Param("to") OffsetDateTime to);
 }

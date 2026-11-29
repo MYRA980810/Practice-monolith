@@ -19,7 +19,7 @@ class GetProductRotationService implements GetProductRotationUseCase {
     @Override
     public List<TopProduct> getTopProducts(TopProductsQuery query) {
         return loadProductMetricsPort.loadTopProducts(
-                query.storeId(), query.metric(), query.categoryId(),
+                query.sellerId(), query.metric(), query.categoryId(),
                 query.limit(), query.from(), query.to());
     }
 }

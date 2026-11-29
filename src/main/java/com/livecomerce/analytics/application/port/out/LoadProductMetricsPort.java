@@ -8,6 +8,6 @@ import java.util.UUID;
 
 public interface LoadProductMetricsPort {
 
-    List<TopProduct> loadTopProducts(UUID storeId, String metric, UUID categoryId, int limit,
+    List<TopProduct> loadTopProducts(UUID sellerId, String metric, UUID categoryId, int limit,
                                      OffsetDateTime from, OffsetDateTime to);
 }

@@ -21,23 +21,23 @@ class GetSalesMetricsService implements GetSalesMetricsUseCase {
 
     @Override
     public SalesSummary getSummary(SalesQuery query) {
-        return loadSalesMetricsPort.loadSummary(query.storeId(), query.from(), query.to());
+        return loadSalesMetricsPort.loadSummary(query.sellerId(), query.from(), query.to());
     }
 
     @Override
     public List<RevenueByPeriod> getRevenueByPeriod(RevenueQuery query) {
         return loadSalesMetricsPort.loadRevenueByPeriod(
-                query.storeId(), query.period(), query.from(), query.to());
+                query.sellerId(), query.period(), query.from(), query.to());
     }
 
     @Override
     public List<PaymentMethodBreakdown> getPaymentMethodBreakdown(SalesQuery query) {
         return loadSalesMetricsPort.loadPaymentMethodBreakdown(
-                query.storeId(), query.from(), query.to());
+                query.sellerId(), query.from(), query.to());
     }
 
     @Override
     public BigDecimal getCommission(SalesQuery query) {
-        return loadSalesMetricsPort.loadCommission(query.storeId(), query.from(), query.to());
+        return loadSalesMetricsPort.loadCommission(query.sellerId(), query.from(), query.to());
     }
 }

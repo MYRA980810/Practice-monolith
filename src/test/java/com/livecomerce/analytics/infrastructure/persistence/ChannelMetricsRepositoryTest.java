@@ -45,7 +45,7 @@ class ChannelMetricsRepositoryTest {
 
         var from = OffsetDateTime.now().minusDays(1);
         var to = OffsetDateTime.now().plusDays(1);
-        var rows = repository.findLivePerformances(storeId, from, to);
+        var rows = repository.findLivePerformances(store.sellerId(), from, to);
 
         assertThat(rows).hasSize(1);
         var row = rows.get(0);
@@ -66,7 +66,7 @@ class ChannelMetricsRepositoryTest {
 
         var from = OffsetDateTime.now().minusDays(1);
         var to = OffsetDateTime.now().plusDays(1);
-        var rows = repository.findLivePerformances(storeId, from, to);
+        var rows = repository.findLivePerformances(store.sellerId(), from, to);
 
         assertThat(rows).hasSize(1);
         var row = rows.get(0);
@@ -76,7 +76,7 @@ class ChannelMetricsRepositoryTest {
     }
 
     @Test
-    void findLivePerformances_returnsOnlyLivesOfTheStoreOwner() {
+    void findLivePerformances_returnsOnlyLivesOfTheSeller() {
         var store = seedStore();
         var otherStore = seedStore();
         var ownLive = seedLive(store.sellerId(), "Own live", 3, OffsetDateTime.now().minusHours(1));
@@ -84,9 +84,24 @@ class ChannelMetricsRepositoryTest {
 
         var from = OffsetDateTime.now().minusDays(1);
         var to = OffsetDateTime.now().plusDays(1);
-        var rows = repository.findLivePerformances(store.storeId(), from, to);
+        var rows = repository.findLivePerformances(store.sellerId(), from, to);
 
         assertThat(rows).extracting(row -> (UUID) row[0]).containsExactly(ownLive);
+    }
+
+    @Test
+    void findLivePerformances_storelessSeller_returnsItsLivesWithTheirRevenue() {
+        var sellerId = seedSeller();
+        var liveId = seedLive(sellerId, "Store-less live", 5, OffsetDateTime.now().minusHours(1));
+        seedStorelessPaidOrder(sellerId, liveId, new BigDecimal("30.00"), 3);
+
+        var rows = repository.findLivePerformances(sellerId,
+                OffsetDateTime.now().minusDays(1), OffsetDateTime.now().plusDays(1));
+
+        assertThat(rows).hasSize(1);
+        assertThat((UUID) rows.get(0)[0]).isEqualTo(liveId);
+        assertThat(toBigDecimal(rows.get(0)[2])).isEqualByComparingTo("30.00");
+        assertThat(((Number) rows.get(0)[3]).longValue()).isEqualTo(3L);
     }
 
     private static BigDecimal toBigDecimal(Object value) {
@@ -111,6 +126,36 @@ class ChannelMetricsRepositoryTest {
                 VALUES (?, ?, 'Test Store', ?)
                 """, storeId, userId, "store-" + storeId);
         return new SeededStore(storeId, userId);
+    }
+
+    private UUID seedSeller() {
+        var userId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO users (id, email, password_hash, role, first_name, last_name)
+                VALUES (?, ?, 'hash', 'SELLER', 'Seller', 'Storeless')
+                """, userId, "seller-" + userId + "@test.com");
+        return userId;
+    }
+
+    /** A live order of a seller without a store: no store_id, no catalog product. */
+    private void seedStorelessPaidOrder(UUID sellerId, UUID liveId, BigDecimal subtotal, int quantity) {
+        var buyerId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO users (id, email, password_hash, role, first_name, last_name)
+                VALUES (?, ?, 'hash', 'BUYER', 'Buyer', 'Test')
+                """, buyerId, "buyer-" + buyerId + "@test.com");
+
+        var orderId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO orders (id, buyer_id, live_id, store_id, seller_id, sales_channel, status)
+                VALUES (?, ?, ?, NULL, ?, 'LIVE', 'PAID')
+                """, orderId, buyerId, liveId, sellerId);
+        jdbc.update("""
+                INSERT INTO order_items (id, order_id, product_name, unit_price, quantity, subtotal, status, item_type)
+                VALUES (?, ?, 'Live product', ?, ?, ?, 'PAID', 'HOT_PRODUCT')
+                """, UUID.randomUUID(), orderId,
+                subtotal.divide(BigDecimal.valueOf(quantity), 2, java.math.RoundingMode.HALF_UP),
+                quantity, subtotal);
     }
 
     private UUID seedLive(UUID sellerId, String title, int peakViewers, OffsetDateTime endedAt) {
