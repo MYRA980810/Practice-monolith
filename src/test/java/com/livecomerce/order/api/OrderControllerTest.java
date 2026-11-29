@@ -6,6 +6,7 @@ import com.livecomerce.order.application.OrderNotOwnedByBuyerException;
 import com.livecomerce.order.application.OrderNotOwnedBySellerException;
 import com.livecomerce.order.application.port.in.*;
 import com.livecomerce.order.application.port.in.GetOrderUseCase.ReadyToShipResult;
+import com.livecomerce.order.domain.BuyerServiceFeeFixtures;
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderItemType;
 import com.livecomerce.order.domain.OrderStatus;
@@ -437,5 +438,48 @@ class OrderControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].commissionRate").value(0.08))
                 .andExpect(jsonPath("$[0].commissionAmount").value(16.00));
+    }
+
+    // --- buyer service fee: disclosed to buyer and seller, part of the order total ---
+
+    private static Order buildStoreOrder() {
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
+        order.addItem(UUID.randomUUID(), UUID.randomUUID(), "Playera Roja", new BigDecimal("199.00"), "MXN", 2, 10, OrderItemType.PRODUCT);
+        return order;
+    }
+
+    @Test
+    void placeItem_storeOrder_disclosesTheServiceFeeAndTheTotalBeforePayment() throws Exception {
+        when(placeOrderItemUseCase.placeItem(any())).thenReturn(buildStoreOrder());
+
+        mvc.perform(post("/api/orders/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"productId":"%s","variantId":"%s","quantity":2}
+                                """.formatted(UUID.randomUUID(), UUID.randomUUID())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.serviceFee").value(2.00))
+                .andExpect(jsonPath("$.total").value(400.00));
+    }
+
+    @Test
+    void getById_asTheOrdersSeller_showsTheServiceFeeToo() throws Exception {
+        setPrincipal(SELLER_ID, "ROLE_SELLER");
+        when(getOrderUseCase.getById(ORDER_ID, SELLER_ID)).thenReturn(buildStoreOrder());
+
+        mvc.perform(get("/api/orders/{id}", ORDER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.serviceFee").value(2.00))
+                .andExpect(jsonPath("$.total").value(400.00));
+    }
+
+    @Test
+    void getById_liveOrder_hasAZeroServiceFee() throws Exception {
+        when(getOrderUseCase.getById(ORDER_ID, BUYER_ID)).thenReturn(buildOrder());
+
+        mvc.perform(get("/api/orders/{id}", ORDER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.serviceFee").value(0.00))
+                .andExpect(jsonPath("$.total").value(199.00));
     }
 }

@@ -4,6 +4,7 @@ import com.livecomerce.order.LoadStoreSellerPort;
 import com.livecomerce.order.StockReservationPort;
 import com.livecomerce.order.application.port.in.PlaceCartOrderUseCase;
 import com.livecomerce.order.application.port.out.SaveOrderPort;
+import com.livecomerce.order.domain.BuyerServiceFeePolicy;
 import com.livecomerce.order.domain.Order;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,7 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
  * opens a fresh STORE Order (design D2: a STORE order never belongs to a
  * live, see {@code Order.openForStore}). The seller is always the store
  * owner, resolved server-side through {@link LoadStoreSellerPort}, and the
- * store must be open for sales.
+ * store must be open for sales. Each order charges the buyer one STORE service
+ * fee ({@link BuyerServiceFeePolicy}), so a multi-store cart pays one fee per
+ * store.
  */
 @Service
 @RequiredArgsConstructor
@@ -27,6 +30,7 @@ public class PlaceCartOrderService implements PlaceCartOrderUseCase {
     private final SaveOrderPort saveOrderPort;
     private final StockReservationPort stockReservationPort;
     private final LoadStoreSellerPort loadStoreSellerPort;
+    private final BuyerServiceFeePolicy buyerServiceFeePolicy;
 
     @Value("${order.reservation.ttl-minutes:10}")
     private int ttlMinutes;
@@ -35,7 +39,8 @@ public class PlaceCartOrderService implements PlaceCartOrderUseCase {
     public Order placeOrder(PlaceCartOrderCommand command) {
         var sellerId = loadStoreSellerPort.findSellerIdOfOpenStore(command.storeId())
                 .orElseThrow(() -> new StoreNotOpenException(command.storeId()));
-        var order = Order.openForStore(command.buyerId(), sellerId, command.storeId(), command.currency());
+        var order = Order.openForStore(command.buyerId(), sellerId, command.storeId(), command.currency(),
+                buyerServiceFeePolicy);
 
         for (var line : command.lines()) {
             if (line.variantId() != null) {

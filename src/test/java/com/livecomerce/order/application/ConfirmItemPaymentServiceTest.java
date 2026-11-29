@@ -1,5 +1,6 @@
 package com.livecomerce.order.application;
 
+import com.livecomerce.order.domain.BuyerServiceFeeFixtures;
 import com.livecomerce.order.application.port.in.ConfirmItemPaymentUseCase.ConfirmItemPaymentCommand;
 import com.livecomerce.order.application.port.out.LoadOrderPort;
 import com.livecomerce.order.application.port.out.SaveOrderPort;
@@ -38,7 +39,7 @@ class ConfirmItemPaymentServiceTest {
     private static final UUID ORDER_ID = UUID.randomUUID();
 
     private Order buildOrderWithReservedItem() {
-        var order = Order.openForStore(BUYER_ID, UUID.randomUUID(), STORE_ID, "MXN");
+        var order = Order.openForStore(BUYER_ID, UUID.randomUUID(), STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
         order.addItem(UUID.randomUUID(), UUID.randomUUID(), "Playera", new BigDecimal("199"), "MXN", 2, 10, OrderItemType.PRODUCT);
         return order;
     }

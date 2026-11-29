@@ -11,9 +11,11 @@ import com.livecomerce.cart.domain.CartLineKey;
 import com.livecomerce.catalog.LoadCartProductInfoPort;
 import com.livecomerce.catalog.LoadCartProductInfoPort.CartLineRef;
 import com.livecomerce.catalog.LoadCartProductInfoPort.CartProductInfo;
+import com.livecomerce.order.StoreServiceFeePort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,6 +44,7 @@ public class CartService implements AddToCartUseCase, ChangeQuantityUseCase, Rem
 
     private final CartStorePort cartStorePort;
     private final LoadCartProductInfoPort loadCartProductInfoPort;
+    private final StoreServiceFeePort storeServiceFeePort;
 
     @Override
     public AddToCartResult addToCart(AddToCartCommand command) {
@@ -151,6 +154,7 @@ public class CartService implements AddToCartUseCase, ChangeQuantityUseCase, Rem
 
         Map<CartLineRef, CartProductInfo> infoByRef = loadCartProductInfoPort.loadForCart(allRefs);
 
+        BigDecimal serviceFee = storeServiceFeePort.storeOrderServiceFee();
         List<StoreCartView> storeViews = new ArrayList<>();
         for (Cart cart : carts) {
             List<CartLineView> lineViews = new ArrayList<>();
@@ -177,7 +181,7 @@ public class CartService implements AddToCartUseCase, ChangeQuantityUseCase, Rem
                         blockedReason));
             }
             if (!lineViews.isEmpty()) {
-                storeViews.add(new StoreCartView(cart.storeId(), lineViews));
+                storeViews.add(new StoreCartView(cart.storeId(), lineViews, serviceFee));
             }
         }
 

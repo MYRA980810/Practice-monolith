@@ -11,6 +11,7 @@ record StoreCheckoutResultResponse(
         boolean succeeded,
         UUID orderId,
         BigDecimal total,
+        BigDecimal serviceFee,
         String currency,
         List<SkippedLineResponse> skippedLines,
         String failureReason
@@ -22,6 +23,7 @@ record StoreCheckoutResultResponse(
                 result.succeeded(),
                 result.orderId(),
                 result.total(),
+                result.serviceFee(),
                 result.currency(),
                 result.skippedLines().stream().map(SkippedLineResponse::from).toList(),
                 result.failureReason());

@@ -21,6 +21,8 @@ import java.util.UUID;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Order implements Persistable<UUID> {
 
+    private static final BigDecimal NO_SERVICE_FEE = BigDecimal.ZERO.setScale(2);
+
     @Id
     private UUID id;
 
@@ -74,6 +76,15 @@ public class Order implements Persistable<UUID> {
     @Column(name = "commission_amount", precision = 12, scale = 2)
     private BigDecimal commissionAmount;
 
+    /**
+     * Flat service fee the buyer pays on top of the products (MXN), set from the
+     * {@link BuyerServiceFeePolicy} when the order is opened and never changed afterwards: it is
+     * disclosed in the checkout response before the buyer pays, so the total shown then must not
+     * move. Always 0 for {@link SalesChannel#LIVE}. Not part of GMV nor of the commission base.
+     */
+    @Column(name = "buyer_service_fee", nullable = false, updatable = false, precision = 12, scale = 2)
+    private BigDecimal buyerServiceFee;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -106,23 +117,27 @@ public class Order implements Persistable<UUID> {
     public static Order openForLive(UUID buyerId, UUID sellerId, UUID liveSessionId, UUID sellerStoreId,
                                     String currency) {
         Objects.requireNonNull(liveSessionId, "liveSessionId is required for a LIVE order");
-        return open(buyerId, sellerId, SalesChannel.LIVE, sellerStoreId, liveSessionId, currency);
+        return open(buyerId, sellerId, SalesChannel.LIVE, sellerStoreId, liveSessionId, currency, NO_SERVICE_FEE);
     }
 
     /**
      * Opens an order bought from a store. A STORE order never belongs to a live: live purchases
      * are LIVE orders ({@link #openForLive}).
      *
-     * @param sellerId the store owner (required)
-     * @param storeId  the store (required)
+     * @param sellerId  the store owner (required)
+     * @param storeId   the store (required)
+     * @param feePolicy the buyer service fee in force; its STORE fee is frozen on the order now
      */
-    public static Order openForStore(UUID buyerId, UUID sellerId, UUID storeId, String currency) {
+    public static Order openForStore(UUID buyerId, UUID sellerId, UUID storeId, String currency,
+                                     BuyerServiceFeePolicy feePolicy) {
         Objects.requireNonNull(storeId, "storeId is required for a STORE order");
-        return open(buyerId, sellerId, SalesChannel.STORE, storeId, null, currency);
+        Objects.requireNonNull(feePolicy, "feePolicy is required for a STORE order");
+        return open(buyerId, sellerId, SalesChannel.STORE, storeId, null, currency,
+                feePolicy.feeFor(SalesChannel.STORE));
     }
 
     private static Order open(UUID buyerId, UUID sellerId, SalesChannel salesChannel, UUID storeId,
-                              UUID liveSessionId, String currency) {
+                              UUID liveSessionId, String currency, BigDecimal buyerServiceFee) {
         var order = new Order();
         order.id            = UUID.randomUUID();
         order.isNew         = true;
@@ -133,6 +148,7 @@ public class Order implements Persistable<UUID> {
         order.liveSessionId = liveSessionId;
         order.status        = OrderStatus.OPEN;
         order.currency      = currency != null ? currency : "MXN";
+        order.buyerServiceFee = buyerServiceFee;
         order.createdAt     = OffsetDateTime.now();
         order.updatedAt     = OffsetDateTime.now();
         return order;
@@ -184,6 +200,25 @@ public class Order implements Persistable<UUID> {
                 .filter(i -> i.getItemType() != OrderItemType.SHIPPING)
                 .map(OrderItem::getSubtotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /**
+     * What the buyer pays (or is asked to pay) for this order: every item still in it (RESERVED or
+     * PAID, shipping included; EXPIRED items are gone) plus the {@link #buyerServiceFee}. Once
+     * nothing is left to pay (every item expired) the total is 0: the fee is never charged alone.
+     */
+    public BigDecimal total() {
+        var billable = items.stream()
+                .filter(i -> i.getStatus() != OrderItemStatus.EXPIRED)
+                .toList();
+        if (billable.isEmpty()) {
+            return NO_SERVICE_FEE;
+        }
+        return billable.stream()
+                .map(OrderItem::getSubtotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .add(buyerServiceFee)
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     /**

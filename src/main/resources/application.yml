@@ -109,6 +109,11 @@ order:
   reservation:
     ttl-minutes: ${ORDER_RESERVATION_TTL_MINUTES:10}
     expiry-check-ms: ${ORDER_RESERVATION_EXPIRY_CHECK_MS:60000}
+  # Flat fee (MXN) the buyer pays per STORE order, shown as a "Servicio" line before paying and
+  # included in the order total. LIVE orders never pay it. Not part of GMV nor of the commission
+  # base. Validated at startup: >= 0, at most 2 decimals.
+  service-fee:
+    store: ${ORDER_SERVICE_FEE_STORE:2.00}
 
 # Continuous seller commission (order module). The tier is picked by the seller's monthly-average
 # GMV in that channel = GMV of the last 90 days / 3. Each min-monthly-gmv (MXN) is inclusive: exactly

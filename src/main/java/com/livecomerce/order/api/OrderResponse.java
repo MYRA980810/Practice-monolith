@@ -12,7 +12,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * An order as returned by the API. The frozen commission ({@code commissionRate},
+ * An order as returned by the API. {@code serviceFee} is the buyer service fee (0 for LIVE orders)
+ * and {@code total} what the buyer pays: the items still in the order plus that fee; both are
+ * shown to buyer and seller alike. The frozen commission ({@code commissionRate},
  * {@code commissionAmount}) is the seller's business: it is only filled by {@link #forSeller} and
  * omitted from the JSON otherwise, so buyers never see it.
  */
@@ -25,6 +27,8 @@ public record OrderResponse(
         UUID liveSessionId,
         OrderStatus status,
         String currency,
+        BigDecimal serviceFee,
+        BigDecimal total,
         String shippingAddress,
         String trackingNumber,
         List<OrderItemResponse> items,
@@ -63,6 +67,8 @@ public record OrderResponse(
                 order.getLiveSessionId(),
                 order.getStatus(),
                 order.getCurrency(),
+                order.getBuyerServiceFee(),
+                order.total(),
                 order.getShippingAddress(),
                 order.getTrackingNumber(),
                 order.getItems().stream()

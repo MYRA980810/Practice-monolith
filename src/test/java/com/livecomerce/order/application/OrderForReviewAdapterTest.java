@@ -1,5 +1,6 @@
 package com.livecomerce.order.application;
 
+import com.livecomerce.order.domain.BuyerServiceFeeFixtures;
 import com.livecomerce.order.application.port.out.LoadOrderPort;
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderItemType;
@@ -45,7 +46,7 @@ class OrderForReviewAdapterTest {
 
     @Test
     void loadForReview_storeOrder_carriesTheStoreOwnerAndStoreChannel() {
-        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN");
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
         when(loadOrderPort.loadById(order.getId())).thenReturn(Optional.of(order));
 
         var result = adapter.loadForReview(order.getId()).orElseThrow();
