@@ -88,18 +88,4 @@ class CreateStoreServiceTest {
         assertThat(captor.getValue().userId()).isEqualTo(USER_ID);
         assertThat(captor.getValue().slug()).isEqualTo("mi-tienda");
     }
-
-    @Test
-    void create_newStoreHasFreePlan() {
-        var saved = Store.create(USER_ID, "Mi Tienda", "mi-tienda", null, null);
-        when(loadStorePort.loadByUserId(any())).thenReturn(Optional.empty());
-        when(loadStorePort.loadBySlug(any())).thenReturn(Optional.empty());
-        when(saveStorePort.save(any())).thenReturn(saved);
-
-        service.create(VALID_COMMAND);
-
-        var captor = ArgumentCaptor.forClass(Store.class);
-        verify(saveStorePort).save(captor.capture());
-        assertThat(captor.getValue().getPlan().getCode()).isEqualTo("FREE");
-    }
 }

@@ -25,7 +25,7 @@ Examples:
 ```bash
 graphify query "how does order payment confirmation flow through the system"
 graphify query "what modules depend on Plan"
-graphify path "BillingController" "Store"
+graphify path "OrderController" "Store"
 graphify explain "StockEventListener"
 ```
 
@@ -48,7 +48,7 @@ graphify query ""   # or
 
 Spring Boot monolith structured as Spring Modulith with hexagonal architecture per bounded context.
 
-Bounded contexts: `auth`, `catalog`, `order`, `billing`, `store`, `payment`, `logistics`, `live`, `notification`
+Bounded contexts: `auth`, `catalog`, `order`, `store`, `payment`, `logistics`, `live`, `notification`, `analytics`, `cart`, `review`, `media` (the `billing` subscription module was removed; sellers pay a per-order commission)
 
 Each context follows: `api` → `application` (use cases + services) → `domain` → `infrastructure`
 

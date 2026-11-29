@@ -7,7 +7,6 @@ import com.livecomerce.store.application.SlugAlreadyTakenException;
 import com.livecomerce.store.application.StoreAlreadyExistsException;
 import com.livecomerce.store.application.StoreNotFoundException;
 import com.livecomerce.store.application.StoreCannotBeReopenedException;
-import com.livecomerce.store.application.port.in.ChangePlanUseCase;
 import com.livecomerce.store.application.port.in.CloseStoreTemporarilyUseCase;
 import com.livecomerce.store.application.port.in.CreateStoreUseCase;
 import com.livecomerce.store.application.port.in.DeactivateStoreUseCase;
@@ -56,6 +55,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -80,7 +80,6 @@ class StoreControllerTest {
     @MockitoBean CreateStoreUseCase createStoreUseCase;
     @MockitoBean GetStoreUseCase getStoreUseCase;
     @MockitoBean UpdateStoreUseCase updateStoreUseCase;
-    @MockitoBean ChangePlanUseCase changePlanUseCase;
     @MockitoBean DeactivateStoreUseCase deactivateStoreUseCase;
     @MockitoBean ReactivateStoreUseCase reactivateStoreUseCase;
     @MockitoBean CloseStoreTemporarilyUseCase closeStoreTemporarilyUseCase;
@@ -191,6 +190,34 @@ class StoreControllerTest {
         mvc.perform(get("/api/stores/me"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.slug").value("mi-tienda"));
+    }
+
+    @Test
+    void getMyStore_hasNoPlan_subscriptionsWereRemoved() throws Exception {
+        when(getStoreUseCase.getByUserId(USER_ID)).thenReturn(buildStore());
+
+        mvc.perform(get("/api/stores/me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.plan").doesNotExist());
+    }
+
+    // --- removed subscription endpoints ---
+
+    @Test
+    void changeMyPlan_endpointWasRemoved_returns404() throws Exception {
+        mvc.perform(put("/api/stores/me/plan")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"plan\":\"PRO\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void listPlans_endpointWasRemoved_isJustAnUnknownStoreSlug() throws Exception {
+        when(getStoreUseCase.getBySlug("plans")).thenThrow(new StoreNotFoundException("plans"));
+
+        mvc.perform(get("/api/stores/plans"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.type").value("https://livecomerce.com/errors/store-not-found"));
     }
 
     @Test

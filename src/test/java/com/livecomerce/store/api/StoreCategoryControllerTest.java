@@ -74,7 +74,6 @@ class StoreCategoryControllerTest {
     @MockitoBean CreateStoreUseCase createStoreUseCase;
     @MockitoBean GetStoreUseCase getStoreUseCase;
     @MockitoBean UpdateStoreUseCase updateStoreUseCase;
-    @MockitoBean ChangePlanUseCase changePlanUseCase;
     @MockitoBean DeactivateStoreUseCase deactivateStoreUseCase;
     @MockitoBean ReactivateStoreUseCase reactivateStoreUseCase;
     @MockitoBean CloseStoreTemporarilyUseCase closeStoreTemporarilyUseCase;

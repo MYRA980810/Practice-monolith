@@ -1,6 +1,5 @@
 package com.livecomerce.store.domain;
 
-import com.livecomerce.shared.Plan;
 import com.livecomerce.store.application.StoreCannotBeReactivatedException;
 import com.livecomerce.store.application.StoreCannotBeReopenedException;
 import jakarta.annotation.Nullable;
@@ -10,7 +9,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.springframework.data.domain.Persistable;
 
-import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -37,12 +35,6 @@ public class Store implements Persistable<UUID> {
 
     @Column(name = "logo_url", length = 500)
     private String logoUrl;
-
-    @Column(nullable = false, length = 10)
-    private Plan plan;
-
-    @Column(name = "commission_rate", nullable = false, precision = 5, scale = 4)
-    private BigDecimal commissionRate;
 
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
@@ -130,8 +122,6 @@ public class Store implements Persistable<UUID> {
         store.slug           = slug;
         store.description    = description;
         store.logoUrl        = logoUrl;
-        store.plan            = Plan.FREE;
-        store.commissionRate  = new BigDecimal("0.0500");
         store.active          = true;
         store.suspended       = false;
         store.createdAt       = OffsetDateTime.now();
@@ -164,12 +154,6 @@ public class Store implements Persistable<UUID> {
         this.shippingZipCode      = zipCode;
         this.shippingCountry      = country;
         this.updatedAt            = OffsetDateTime.now();
-    }
-
-    public void changePlan(Plan newPlan) {
-        this.plan           = newPlan;
-        this.commissionRate = newPlan.getCommissionRate();
-        this.updatedAt      = OffsetDateTime.now();
     }
 
     /**

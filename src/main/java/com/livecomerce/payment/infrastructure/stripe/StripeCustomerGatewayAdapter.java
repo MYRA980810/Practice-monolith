@@ -17,9 +17,8 @@ class StripeCustomerGatewayAdapter implements StripeCustomerGatewayPort {
     StripeCustomerGatewayAdapter(PaymentProperties paymentProperties) {
         this.paymentProperties = paymentProperties;
         // com.stripe.Stripe.apiKey is a single static field shared across the whole JVM, so only
-        // one of the four new Stripe adapters in this module needs to set it here at construction
-        // time (billing.StripeGatewayAdapter does the same for its own key). Setting it more than
-        // once is harmless but redundant, so we keep it to this single adapter.
+        // one of the Stripe adapters in this module needs to set it here at construction time.
+        // This is the only place in the app that sets it.
         Stripe.apiKey = paymentProperties.stripe().apiKey();
     }
 
