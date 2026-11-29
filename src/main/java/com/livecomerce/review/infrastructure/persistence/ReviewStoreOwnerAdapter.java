@@ -9,7 +9,7 @@ import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
-class StoreOwnerAdapter implements LoadStoreOwnerPort {
+class ReviewStoreOwnerAdapter implements LoadStoreOwnerPort {
 
     private final ReviewStoreOwnerRepository storeOwnerRepository;
 
