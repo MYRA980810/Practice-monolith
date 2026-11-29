@@ -2,6 +2,7 @@ package com.livecomerce.order.api;
 
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderStatus;
+import com.livecomerce.order.domain.SalesChannel;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -12,6 +13,8 @@ public record OrderResponse(
         UUID id,
         UUID buyerId,
         UUID storeId,
+        UUID sellerId,
+        SalesChannel salesChannel,
         UUID liveSessionId,
         OrderStatus status,
         String currency,
@@ -30,6 +33,8 @@ public record OrderResponse(
                 order.getId(),
                 order.getBuyerId(),
                 order.getStoreId(),
+                order.getSellerId(),
+                order.getSalesChannel(),
                 order.getLiveSessionId(),
                 order.getStatus(),
                 order.getCurrency(),

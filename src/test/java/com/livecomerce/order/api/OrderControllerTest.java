@@ -69,6 +69,7 @@ class OrderControllerTest {
     @MockitoBean DeliverOrderUseCase deliverOrderUseCase;
 
     private static final UUID BUYER_ID  = UUID.randomUUID();
+    private static final UUID SELLER_ID = UUID.randomUUID();
     private static final UUID STORE_ID  = UUID.randomUUID();
     private static final UUID ORDER_ID  = UUID.randomUUID();
     private static final UUID LIVE_ID   = UUID.randomUUID();
@@ -93,7 +94,7 @@ class OrderControllerTest {
     }
 
     private static Order buildOrder() {
-        var order = Order.open(BUYER_ID, STORE_ID, LIVE_ID, "MXN");
+        var order = Order.openForLive(BUYER_ID, SELLER_ID, LIVE_ID, STORE_ID, "MXN");
         order.addItem(UUID.randomUUID(), UUID.randomUUID(), "Playera Roja", new BigDecimal("199.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
         return order;
     }
@@ -155,7 +156,7 @@ class OrderControllerTest {
 
     @Test
     void finalize_withValidRequest_returns200() throws Exception {
-        var finalized = Order.open(BUYER_ID, STORE_ID, LIVE_ID, "MXN");
+        var finalized = Order.openForLive(BUYER_ID, SELLER_ID, LIVE_ID, STORE_ID, "MXN");
         when(finalizeOrderUseCase.finalizeOrder(any())).thenReturn(finalized);
 
         mvc.perform(post("/api/orders/{id}/finalize", ORDER_ID)

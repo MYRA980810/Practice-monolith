@@ -157,9 +157,9 @@ class ChannelMetricsRepositoryTest {
 
         var orderId = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO orders (id, buyer_id, live_id, store_id, status)
-                VALUES (?, ?, ?, ?, 'PAID')
-                """, orderId, buyerId, liveId, storeId);
+                INSERT INTO orders (id, buyer_id, live_id, store_id, seller_id, sales_channel, status)
+                VALUES (?, ?, ?, ?, (SELECT user_id FROM stores WHERE id = ?), 'LIVE', 'PAID')
+                """, orderId, buyerId, liveId, storeId, storeId);
 
         var product = seedProduct(storeId);
         jdbc.update("""

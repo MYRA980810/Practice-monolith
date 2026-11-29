@@ -7,6 +7,7 @@ import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderFinalizedEvent;
 import com.livecomerce.order.domain.OrderItemType;
 import com.livecomerce.order.domain.OrderStatus;
+import com.livecomerce.order.domain.SalesChannel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -34,19 +35,20 @@ class FinalizeOrderServiceTest {
     @InjectMocks FinalizeOrderService service;
 
     private static final UUID BUYER_ID = UUID.randomUUID();
+    private static final UUID SELLER_ID = UUID.randomUUID();
     private static final UUID STORE_ID = UUID.randomUUID();
     private static final UUID LIVE_ID  = UUID.randomUUID();
     private static final UUID ORDER_ID = UUID.randomUUID();
 
     private Order buildOpenOrderWithPaidItem() {
-        var order = Order.open(BUYER_ID, STORE_ID, LIVE_ID, "MXN");
+        var order = Order.openForLive(BUYER_ID, SELLER_ID, LIVE_ID, STORE_ID, "MXN");
         order.addItem(UUID.randomUUID(), UUID.randomUUID(), "Producto", new BigDecimal("100"), "MXN", 1, 10, OrderItemType.PRODUCT);
         order.confirmItemPayment(order.getItems().getFirst().getId());
         return order;
     }
 
     private Order buildOpenOrderWithOnlyReservedItems() {
-        var order = Order.open(BUYER_ID, STORE_ID, LIVE_ID, "MXN");
+        var order = Order.openForLive(BUYER_ID, SELLER_ID, LIVE_ID, STORE_ID, "MXN");
         order.addItem(UUID.randomUUID(), UUID.randomUUID(), "Producto", new BigDecimal("100"), "MXN", 1, 10, OrderItemType.PRODUCT);
         return order;
     }
@@ -88,6 +90,8 @@ class FinalizeOrderServiceTest {
         verify(eventPublisher).publishEvent(captor.capture());
         assertThat(captor.getValue().buyerId()).isEqualTo(BUYER_ID);
         assertThat(captor.getValue().storeId()).isEqualTo(STORE_ID);
+        assertThat(captor.getValue().sellerId()).isEqualTo(SELLER_ID);
+        assertThat(captor.getValue().salesChannel()).isEqualTo(SalesChannel.LIVE);
     }
 
     @Test

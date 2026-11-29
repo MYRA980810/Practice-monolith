@@ -31,7 +31,8 @@ class OrderController {
             @Valid @RequestBody PlaceOrderItemRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
 
-        var order = placeOrderItemUseCase.placeItem(new PlaceOrderItemUseCase.PlaceOrderItemCommand(
+        // STORE purchase: the seller is resolved from the store owner, never taken from the request.
+        var order = placeOrderItemUseCase.placeItem(PlaceOrderItemUseCase.PlaceOrderItemCommand.forStore(
                 principal.getUserId(),
                 request.storeId(),
                 request.liveSessionId(),

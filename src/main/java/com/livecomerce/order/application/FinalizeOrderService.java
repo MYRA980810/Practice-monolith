@@ -41,7 +41,8 @@ public class FinalizeOrderService implements FinalizeOrderUseCase {
                 new OrderItemReleasedEvent(saved.getId(), item.getId(), item.getProductId(), item.getVariantId(), item.getQuantity())));
 
         eventPublisher.publishEvent(
-                new OrderFinalizedEvent(saved.getId(), saved.getBuyerId(), saved.getStoreId(), saved.getStatus()));
+                new OrderFinalizedEvent(saved.getId(), saved.getBuyerId(), saved.getStoreId(),
+                        saved.getSellerId(), saved.getSalesChannel(), saved.getStatus()));
 
         return saved;
     }

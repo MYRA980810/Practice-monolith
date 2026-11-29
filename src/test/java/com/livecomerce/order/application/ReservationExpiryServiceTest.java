@@ -34,7 +34,7 @@ class ReservationExpiryServiceTest {
 
     @Test
     void expireOverdueReservations_marksExpiredItemsAsExpired() {
-        var order = Order.open(BUYER_ID, STORE_ID, null, "MXN");
+        var order = Order.openForStore(BUYER_ID, UUID.randomUUID(), STORE_ID, null, "MXN");
         order.addItem(UUID.randomUUID(), UUID.randomUUID(), "Producto", new BigDecimal("99"), "MXN", 1, 10, OrderItemType.PRODUCT);
 
         // Manually expire the TTL by simulating past reservedUntil via expireReservedItems directly

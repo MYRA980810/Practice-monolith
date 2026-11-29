@@ -1,5 +1,7 @@
 package com.livecomerce.order;
 
+import com.livecomerce.order.domain.SalesChannel;
+
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,7 +18,20 @@ public interface LoadOrderForReviewPort {
 
     record OrderLineForReview(UUID orderItemId, UUID productId) {}
 
-    record OrderForReview(UUID orderId, UUID buyerId, UUID storeId, boolean delivered, List<OrderLineForReview> items) {}
+    /**
+     * @param storeId      the attributed store; may be null for a LIVE order of a store-less seller
+     * @param sellerId     who sold the order (always set)
+     * @param salesChannel where it was sold
+     */
+    record OrderForReview(
+            UUID orderId,
+            UUID buyerId,
+            UUID storeId,
+            UUID sellerId,
+            SalesChannel salesChannel,
+            boolean delivered,
+            List<OrderLineForReview> items
+    ) {}
 
     Optional<OrderForReview> loadForReview(UUID orderId);
 }

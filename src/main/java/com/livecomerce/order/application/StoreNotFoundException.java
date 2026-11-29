@@ -14,7 +14,16 @@ import java.util.UUID;
 public class StoreNotFoundException extends DomainException {
 
     public StoreNotFoundException(UUID userId) {
-        super("No store found for user: " + userId);
+        this("No store found for user: " + userId);
+    }
+
+    private StoreNotFoundException(String message) {
+        super(message);
+    }
+
+    /** The store an order is being placed against does not exist. */
+    public static StoreNotFoundException byStoreId(UUID storeId) {
+        return new StoreNotFoundException("Store not found: " + storeId);
     }
 
     @Override

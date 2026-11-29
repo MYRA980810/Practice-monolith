@@ -41,7 +41,7 @@ class GetOrderServiceTest {
     private static final UUID LIVE_ID  = UUID.randomUUID();
 
     private Order buildOrderWithItem(UUID productId) {
-        var order = Order.open(BUYER_ID, STORE_ID, LIVE_ID, "MXN");
+        var order = Order.openForLive(BUYER_ID, SELLER_ID, LIVE_ID, STORE_ID, "MXN");
         order.addItem(productId, UUID.randomUUID(), "Producto", new BigDecimal("100"), "MXN", 1, 10, OrderItemType.PRODUCT);
         return order;
     }

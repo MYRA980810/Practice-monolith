@@ -36,7 +36,8 @@ public class DeliverOrderService implements DeliverOrderUseCase {
         order.markDelivered();
         var saved = saveOrderPort.save(order);
 
-        eventPublisher.publishEvent(new OrderDeliveredEvent(saved.getId(), saved.getBuyerId(), saved.getStoreId()));
+        eventPublisher.publishEvent(new OrderDeliveredEvent(
+                saved.getId(), saved.getBuyerId(), saved.getStoreId(), saved.getSellerId(), saved.getSalesChannel()));
 
         return saved;
     }

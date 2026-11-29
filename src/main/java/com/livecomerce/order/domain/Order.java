@@ -10,6 +10,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
@@ -24,8 +25,22 @@ public class Order implements Persistable<UUID> {
     @Column(name = "buyer_id", nullable = false)
     private UUID buyerId;
 
+    /**
+     * The store the order is attributed to. Always set for {@link SalesChannel#STORE}; for
+     * {@link SalesChannel#LIVE} it is the seller's store when one exists (legacy attribution
+     * kept for readers still keyed on {@code store_id}), else null. The seller is
+     * {@link #sellerId}, never derived from this column.
+     */
     @Column(name = "store_id")
     private UUID storeId;
+
+    /** Who sold the order; resolved server-side when the order is opened, never from the client. */
+    @Column(name = "seller_id", nullable = false, updatable = false)
+    private UUID sellerId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "sales_channel", nullable = false, updatable = false, length = 10)
+    private SalesChannel salesChannel;
 
     @Column(name = "live_id")
     private UUID liveSessionId;
@@ -64,11 +79,40 @@ public class Order implements Persistable<UUID> {
         this.isNew = false;
     }
 
-    public static Order open(UUID buyerId, UUID storeId, UUID liveSessionId, String currency) {
+    /**
+     * Opens an order bought during a live.
+     *
+     * @param sellerId      the live's seller (required)
+     * @param liveSessionId the live (required)
+     * @param sellerStoreId the seller's store, if any — legacy {@code store_id} attribution
+     */
+    public static Order openForLive(UUID buyerId, UUID sellerId, UUID liveSessionId, UUID sellerStoreId,
+                                    String currency) {
+        Objects.requireNonNull(liveSessionId, "liveSessionId is required for a LIVE order");
+        return open(buyerId, sellerId, SalesChannel.LIVE, sellerStoreId, liveSessionId, currency);
+    }
+
+    /**
+     * Opens an order bought from a store.
+     *
+     * @param sellerId      the store owner (required)
+     * @param storeId       the store (required)
+     * @param liveSessionId only non-null on the legacy {@code POST /api/orders/items} path
+     */
+    public static Order openForStore(UUID buyerId, UUID sellerId, UUID storeId, UUID liveSessionId,
+                                     String currency) {
+        Objects.requireNonNull(storeId, "storeId is required for a STORE order");
+        return open(buyerId, sellerId, SalesChannel.STORE, storeId, liveSessionId, currency);
+    }
+
+    private static Order open(UUID buyerId, UUID sellerId, SalesChannel salesChannel, UUID storeId,
+                              UUID liveSessionId, String currency) {
         var order = new Order();
         order.id            = UUID.randomUUID();
         order.isNew         = true;
         order.buyerId       = buyerId;
+        order.sellerId      = Objects.requireNonNull(sellerId, "sellerId is required");
+        order.salesChannel  = salesChannel;
         order.storeId       = storeId;
         order.liveSessionId = liveSessionId;
         order.status        = OrderStatus.OPEN;

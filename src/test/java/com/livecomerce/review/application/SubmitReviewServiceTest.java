@@ -1,6 +1,7 @@
 package com.livecomerce.review.application;
 
 import com.livecomerce.order.LoadOrderForReviewPort;
+import com.livecomerce.order.domain.SalesChannel;
 import com.livecomerce.order.LoadOrderForReviewPort.OrderForReview;
 import com.livecomerce.order.LoadOrderForReviewPort.OrderLineForReview;
 import com.livecomerce.review.ReviewSubmittedEvent;
@@ -37,12 +38,13 @@ class SubmitReviewServiceTest {
 
     private static final UUID ORDER_ID      = UUID.randomUUID();
     private static final UUID BUYER_ID      = UUID.randomUUID();
+    private static final UUID SELLER_ID = UUID.randomUUID();
     private static final UUID STORE_ID      = UUID.randomUUID();
     private static final UUID ORDER_ITEM_ID = UUID.randomUUID();
     private static final UUID PRODUCT_ID    = UUID.randomUUID();
 
     private static OrderForReview deliveredOrder() {
-        return new OrderForReview(ORDER_ID, BUYER_ID, STORE_ID, true,
+        return new OrderForReview(ORDER_ID, BUYER_ID, STORE_ID, SELLER_ID, SalesChannel.STORE, true,
                 List.of(new OrderLineForReview(ORDER_ITEM_ID, PRODUCT_ID)));
     }
 
@@ -111,7 +113,7 @@ class SubmitReviewServiceTest {
 
     @Test
     void submitReview_whenOrderNotDelivered_throwsOrderNotEligibleForReviewException() {
-        var notDelivered = new OrderForReview(ORDER_ID, BUYER_ID, STORE_ID, false,
+        var notDelivered = new OrderForReview(ORDER_ID, BUYER_ID, STORE_ID, SELLER_ID, SalesChannel.STORE, false,
                 List.of(new OrderLineForReview(ORDER_ITEM_ID, PRODUCT_ID)));
         when(loadOrderForReviewPort.loadForReview(ORDER_ID)).thenReturn(Optional.of(notDelivered));
 

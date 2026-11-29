@@ -7,8 +7,9 @@ import java.util.UUID;
 /**
  * Cross-module port letting {@code cart} place a single batched Order per
  * store checkout. Deliberately carries no {@code liveSessionId} field —
- * {@code PlaceCartOrderService} hardcodes {@code Order.open(buyerId,
- * storeId, null, currency)} — and no {@code OrderItemType}, so {@code cart}
+ * {@code PlaceCartOrderService} hardcodes a STORE order with no live — and
+ * no seller either (the service resolves it from the store owner), and no
+ * {@code OrderItemType}, so {@code cart}
  * never needs to depend on {@code order}'s domain package (only this root
  * package, per {@code cart}'s {@code allowedDependencies}). The internal
  * {@code order.application.PlaceCartOrderAdapter} maps each {@link
