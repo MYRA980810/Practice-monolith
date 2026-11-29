@@ -3,7 +3,6 @@ package com.livecomerce.review.infrastructure.persistence;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -38,8 +37,8 @@ class StoreOwnerRatingQuery {
         }
 
         Map<UUID, OwnerRating> ratingBySeller = new HashMap<>();
-        for (Object[] row : reviewJpaRepository.aggregateBySellerIds(Set.copyOf(ownerByStore.values()))) {
-            ratingBySeller.put((UUID) row[0], new OwnerRating(toDouble(row[1]), ((Number) row[2]).longValue()));
+        for (var aggregate : reviewJpaRepository.aggregateBySellerIds(Set.copyOf(ownerByStore.values()))) {
+            ratingBySeller.put(aggregate.id(), new OwnerRating(aggregate.average(), aggregate.count()));
         }
 
         Map<UUID, OwnerRating> ratingByStore = new HashMap<>();
@@ -50,11 +49,5 @@ class StoreOwnerRatingQuery {
             }
         });
         return ratingByStore;
-    }
-
-    private static double toDouble(Object value) {
-        if (value == null) return 0.0;
-        if (value instanceof BigDecimal bd) return bd.doubleValue();
-        return ((Number) value).doubleValue();
     }
 }

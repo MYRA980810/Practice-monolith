@@ -16,12 +16,13 @@ interface ReviewJpaRepository extends JpaRepository<Review, UUID> {
     Page<Review> findBySellerId(UUID sellerId, Pageable pageable);
 
     @Query("""
-            SELECT r.sellerId AS sellerId, AVG(r.rankingImpactScore) AS avgScore, COUNT(r) AS cnt
+            SELECT new com.livecomerce.review.infrastructure.persistence.RatingAggregate(
+                       r.sellerId, AVG(r.rankingImpactScore), COUNT(r))
             FROM Review r
             WHERE r.sellerId IN :sellerIds
             GROUP BY r.sellerId
             """)
-    List<Object[]> aggregateBySellerIds(@Param("sellerIds") Collection<UUID> sellerIds);
+    List<RatingAggregate> aggregateBySellerIds(@Param("sellerIds") Collection<UUID> sellerIds);
 
     @Query("""
             SELECT DISTINCT r FROM Review r

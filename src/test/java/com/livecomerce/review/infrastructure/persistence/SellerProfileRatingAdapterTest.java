@@ -7,7 +7,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -27,17 +26,9 @@ class SellerProfileRatingAdapterTest {
     @Test
     void loadRating_returnsTheSellersAggregate() {
         when(reviewJpaRepository.aggregateBySellerIds(Set.of(SELLER_ID)))
-                .thenReturn(List.<Object[]>of(new Object[]{SELLER_ID, new BigDecimal("4.25"), 8L}));
+                .thenReturn(List.of(new RatingAggregate(SELLER_ID, 4.25, 8L)));
 
         assertThat(adapter.loadRating(SELLER_ID)).contains(new SellerRating(4.25, 8));
-    }
-
-    @Test
-    void loadRating_acceptsADoubleAverage() {
-        when(reviewJpaRepository.aggregateBySellerIds(Set.of(SELLER_ID)))
-                .thenReturn(List.<Object[]>of(new Object[]{SELLER_ID, 3.5d, 2L}));
-
-        assertThat(adapter.loadRating(SELLER_ID)).contains(new SellerRating(3.5, 2));
     }
 
     @Test

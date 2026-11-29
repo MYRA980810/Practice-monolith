@@ -12,10 +12,11 @@ import java.util.UUID;
 interface ProductRatingJpaRepository extends JpaRepository<ProductRating, UUID> {
 
     @Query("""
-            SELECT pr.productId AS productId, AVG(pr.rating) AS avgRating, COUNT(pr) AS cnt
+            SELECT new com.livecomerce.review.infrastructure.persistence.RatingAggregate(
+                       pr.productId, AVG(pr.rating), COUNT(pr))
             FROM ProductRating pr
             WHERE pr.productId IN :productIds
             GROUP BY pr.productId
             """)
-    List<Object[]> aggregateByProductIds(@Param("productIds") Collection<UUID> productIds);
+    List<RatingAggregate> aggregateByProductIds(@Param("productIds") Collection<UUID> productIds);
 }
