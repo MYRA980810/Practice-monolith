@@ -69,7 +69,12 @@ class OrderController {
     ResponseEntity<OrderResponse> getById(
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(OrderResponse.from(getOrderUseCase.getById(id, principal.getUserId())));
+        var order = getOrderUseCase.getById(id, principal.getUserId());
+        // Same endpoint for both parties: only the order's own seller gets the commission.
+        var response = order.getSellerId().equals(principal.getUserId())
+                ? OrderResponse.forSeller(order)
+                : OrderResponse.from(order);
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping
@@ -80,7 +85,7 @@ class OrderController {
 
         var result = getOrderUseCase.getReadyToShipByLive(principal.getUserId(), liveSessionId);
         var orders = result.orders().stream()
-                .map(order -> OrderResponse.from(order, result.imageUrlByProductId()))
+                .map(order -> OrderResponse.forSeller(order, result.imageUrlByProductId()))
                 .toList();
         return ResponseEntity.ok(orders);
     }
@@ -94,7 +99,7 @@ class OrderController {
 
         var order = shipOrderUseCase.ship(new ShipOrderUseCase.ShipOrderCommand(
                 id, principal.getUserId(), request.trackingNumber()));
-        return ResponseEntity.ok(OrderResponse.from(order));
+        return ResponseEntity.ok(OrderResponse.forSeller(order));
     }
 
     @PostMapping("/{id}/deliver")
