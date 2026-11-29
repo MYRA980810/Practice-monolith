@@ -31,12 +31,13 @@ class ListStoreReviewsServiceTest {
 
     @InjectMocks ListStoreReviewsService service;
 
+    private static final UUID SELLER_ID = UUID.randomUUID();
     private static final UUID STORE_ID = UUID.randomUUID();
     private static final UUID BUYER_ID = UUID.randomUUID();
     private static final UUID ORDER_ID = UUID.randomUUID();
 
     private static Review buildReview(boolean anonymous) {
-        return Review.create(ORDER_ID, STORE_ID, BUYER_ID, 5, 5, 5, 5, "Excelente", anonymous);
+        return Review.create(ORDER_ID, SELLER_ID, STORE_ID, BUYER_ID, 5, 5, 5, 5, "Excelente", anonymous);
     }
 
     @Test

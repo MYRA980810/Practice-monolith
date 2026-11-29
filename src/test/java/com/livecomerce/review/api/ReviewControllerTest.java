@@ -68,6 +68,7 @@ class ReviewControllerTest {
     @MockitoBean ListProductReviewsUseCase listProductReviewsUseCase;
 
     private static final UUID BUYER_ID      = UUID.randomUUID();
+    private static final UUID SELLER_ID     = UUID.randomUUID();
     private static final UUID STORE_ID      = UUID.randomUUID();
     private static final UUID ORDER_ID      = UUID.randomUUID();
     private static final UUID ORDER_ITEM_ID = UUID.randomUUID();
@@ -107,7 +108,7 @@ class ReviewControllerTest {
 
     @Test
     void submitReview_withValidRequest_returns201() throws Exception {
-        var review = Review.create(ORDER_ID, STORE_ID, BUYER_ID, 5, 4, 5, 5, "Todo perfecto", false);
+        var review = Review.create(ORDER_ID, SELLER_ID, STORE_ID, BUYER_ID, 5, 4, 5, 5, "Todo perfecto", false);
         when(submitReviewUseCase.submitReview(any())).thenReturn(review);
 
         mvc.perform(post("/api/orders/{orderId}/review", ORDER_ID)
@@ -115,6 +116,7 @@ class ReviewControllerTest {
                         .content(validRequestBody()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.orderId").value(ORDER_ID.toString()))
+                .andExpect(jsonPath("$.sellerId").value(SELLER_ID.toString()))
                 .andExpect(jsonPath("$.storeId").value(STORE_ID.toString()));
     }
 

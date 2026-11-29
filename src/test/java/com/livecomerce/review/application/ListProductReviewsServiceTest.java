@@ -31,6 +31,7 @@ class ListProductReviewsServiceTest {
 
     @InjectMocks ListProductReviewsService service;
 
+    private static final UUID SELLER_ID     = UUID.randomUUID();
     private static final UUID STORE_ID      = UUID.randomUUID();
     private static final UUID BUYER_ID      = UUID.randomUUID();
     private static final UUID ORDER_ID      = UUID.randomUUID();
@@ -40,13 +41,13 @@ class ListProductReviewsServiceTest {
     private static final UUID OTHER_ORDER_ITEM_ID = UUID.randomUUID();
 
     private static Review buildReview(boolean anonymous) {
-        var review = Review.create(ORDER_ID, STORE_ID, BUYER_ID, 5, 5, 5, 5, "Excelente", anonymous);
+        var review = Review.create(ORDER_ID, SELLER_ID, STORE_ID, BUYER_ID, 5, 5, 5, 5, "Excelente", anonymous);
         review.addProductRating(ORDER_ITEM_ID, PRODUCT_ID, 5);
         return review;
     }
 
     private static Review buildMultiProductReview() {
-        var review = Review.create(ORDER_ID, STORE_ID, BUYER_ID, 5, 5, 5, 5, "Excelente", false);
+        var review = Review.create(ORDER_ID, SELLER_ID, STORE_ID, BUYER_ID, 5, 5, 5, 5, "Excelente", false);
         review.addProductRating(ORDER_ITEM_ID, PRODUCT_ID, 5);
         review.addProductRating(OTHER_ORDER_ITEM_ID, OTHER_PRODUCT_ID, 2);
         return review;

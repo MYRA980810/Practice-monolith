@@ -1,0 +1,96 @@
+package com.livecomerce.review.infrastructure.persistence;
+
+import com.livecomerce.review.domain.Review;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Runs against the real (Flyway-migrated) PostgreSQL schema: reviews belong to the seller
+ * ({@code reviews.seller_id NOT NULL}) and the store is optional, which only a real database
+ * enforces. Users, stores, lives and orders are seeded through JDBC (they belong to other
+ * modules); each test is rolled back ({@code @DataJpaTest} default).
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+class ReviewSellerPersistenceTest {
+
+    @Autowired ReviewJpaRepository reviewRepository;
+    @Autowired JdbcTemplate jdbc;
+
+    @Test
+    void reviewOfAStoreLessSellersLiveOrder_persistsWithoutStore() {
+        var sellerId = seedUser("SELLER");
+        var buyerId  = seedUser("BUYER");
+        var orderId  = seedLiveOrder(buyerId, sellerId, null);
+
+        reviewRepository.saveAndFlush(Review.create(orderId, sellerId, null, buyerId, 5, 4, 5, 5, "Great", false));
+
+        var loaded = reviewRepository.findById(orderId).orElseThrow();
+        assertThat(loaded.getSellerId()).isEqualTo(sellerId);
+        assertThat(loaded.getStoreId()).isNull();
+    }
+
+    @Test
+    void schema_rejectsAReviewWithoutSeller() {
+        var sellerId = seedUser("SELLER");
+        var buyerId  = seedUser("BUYER");
+        var orderId  = seedLiveOrder(buyerId, sellerId, null);
+
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO reviews (order_id, buyer_id, description_accuracy_rating, packaging_condition_rating,
+                                     delivery_timeliness_rating, seller_attention_rating, ranking_impact_score)
+                VALUES (?, ?, 5, 5, 5, 5, 5.00)
+                """, orderId, buyerId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    // --- seeding helpers ---
+
+    private UUID seedUser(String role) {
+        var id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO users (id, email, password_hash, role, first_name, last_name)
+                VALUES (?, ?, 'hash', ?, 'Test', 'User')
+                """, id, role.toLowerCase() + "-" + id + "@test.com", role);
+        return id;
+    }
+
+    private UUID seedStore(UUID ownerId) {
+        var storeId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO stores (id, user_id, name, slug)
+                VALUES (?, ?, 'Test Store', ?)
+                """, storeId, ownerId, "store-" + storeId);
+        return storeId;
+    }
+
+    private UUID seedLiveOrder(UUID buyerId, UUID sellerId, UUID storeId) {
+        var liveId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO lives (id, seller_id, title, status)
+                VALUES (?, ?, 'Test live', 'LIVE')
+                """, liveId, sellerId);
+        var orderId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO orders (id, buyer_id, live_id, store_id, seller_id, sales_channel, status)
+                VALUES (?, ?, ?, ?, ?, 'LIVE', 'DELIVERED')
+                """, orderId, buyerId, liveId, storeId, sellerId);
+        return orderId;
+    }
+
+    private Review seedReview(UUID sellerId, UUID storeId, int rating) {
+        var buyerId = seedUser("BUYER");
+        var orderId = seedLiveOrder(buyerId, sellerId, storeId);
+        return reviewRepository.saveAndFlush(
+                Review.create(orderId, sellerId, storeId, buyerId, rating, rating, rating, rating, null, false));
+    }
+}
