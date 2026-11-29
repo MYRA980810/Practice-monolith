@@ -5,6 +5,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,4 +21,8 @@ interface ReviewStoreOwnerRepository extends JpaRepository<Review, UUID> {
 
     @Query(value = "SELECT user_id FROM stores WHERE id = :storeId", nativeQuery = true)
     Optional<UUID> findOwnerId(@Param("storeId") UUID storeId);
+
+    /** Rows of {@code [storeId, ownerId]}; unknown store ids are simply absent. */
+    @Query(value = "SELECT id, user_id FROM stores WHERE id IN (:storeIds)", nativeQuery = true)
+    List<Object[]> findOwnerIdsByStoreIds(@Param("storeIds") Collection<UUID> storeIds);
 }

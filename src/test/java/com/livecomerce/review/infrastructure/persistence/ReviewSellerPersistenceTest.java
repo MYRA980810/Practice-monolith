@@ -5,11 +5,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,10 +25,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import(StoreOwnerRatingQuery.class)
 class ReviewSellerPersistenceTest {
 
     @Autowired ReviewJpaRepository reviewRepository;
     @Autowired ReviewStoreOwnerRepository storeOwnerRepository;
+    @Autowired StoreOwnerRatingQuery storeOwnerRatingQuery;
     @Autowired JdbcTemplate jdbc;
 
     @Test
@@ -87,6 +91,39 @@ class ReviewSellerPersistenceTest {
 
         assertThat(storeOwnerRepository.findOwnerId(storeId)).contains(sellerId);
         assertThat(storeOwnerRepository.findOwnerId(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void storeRating_isTheOwnersSellerRating_includingTheirStoreLessLiveReviews() {
+        var ownerId = seedUser("SELLER");
+        var storeId = seedStore(ownerId);
+        seedReview(ownerId, storeId, 5);
+        seedReview(ownerId, null, 3);
+        var otherOwner = seedUser("SELLER");
+        var storeWithoutReviews = seedStore(otherOwner);
+        seedReview(seedUser("SELLER"), null, 1); // a store-less seller: never counted for any store
+
+        var ratings = storeOwnerRatingQuery.loadByStoreIds(Set.of(storeId, storeWithoutReviews, UUID.randomUUID()));
+
+        assertThat(ratings).containsOnlyKeys(storeId);
+        assertThat(ratings.get(storeId).reviewCount()).isEqualTo(2);
+        assertThat(ratings.get(storeId).averageRankingImpactScore()).isEqualTo(4.0);
+    }
+
+    @Test
+    void aggregateBySellerIds_averagesAndCountsPerSeller() {
+        var sellerA = seedUser("SELLER");
+        var sellerB = seedUser("SELLER");
+        seedReview(sellerA, null, 5);
+        seedReview(sellerA, null, 4);
+        seedReview(sellerB, null, 2);
+
+        var rows = reviewRepository.aggregateBySellerIds(Set.of(sellerA, sellerB));
+
+        assertThat(rows).hasSize(2);
+        var rowA = rows.stream().filter(r -> r[0].equals(sellerA)).findFirst().orElseThrow();
+        assertThat(((Number) rowA[1]).doubleValue()).isEqualTo(4.5);
+        assertThat(((Number) rowA[2]).longValue()).isEqualTo(2);
     }
 
     // --- seeding helpers ---

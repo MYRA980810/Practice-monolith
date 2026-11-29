@@ -16,12 +16,12 @@ interface ReviewJpaRepository extends JpaRepository<Review, UUID> {
     Page<Review> findBySellerId(UUID sellerId, Pageable pageable);
 
     @Query("""
-            SELECT r.storeId AS storeId, AVG(r.rankingImpactScore) AS avgScore, COUNT(r) AS cnt
+            SELECT r.sellerId AS sellerId, AVG(r.rankingImpactScore) AS avgScore, COUNT(r) AS cnt
             FROM Review r
-            WHERE r.storeId IN :storeIds
-            GROUP BY r.storeId
+            WHERE r.sellerId IN :sellerIds
+            GROUP BY r.sellerId
             """)
-    List<Object[]> aggregateByStoreIds(@Param("storeIds") Collection<UUID> storeIds);
+    List<Object[]> aggregateBySellerIds(@Param("sellerIds") Collection<UUID> sellerIds);
 
     @Query("""
             SELECT DISTINCT r FROM Review r
