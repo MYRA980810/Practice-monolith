@@ -63,7 +63,7 @@ spring:
   task:
     scheduling:
       pool:
-        # Several @Scheduled jobs (billing, stale lives, feed reconciliation); one thread would serialize them.
+        # Several @Scheduled jobs (stale lives, feed reconciliation, reservations, ranking); one thread would serialize them.
         size: ${SCHEDULING_POOL_SIZE:4}
 
   mvc:
