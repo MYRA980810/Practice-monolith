@@ -22,10 +22,10 @@ interface OrderJpaRepository extends JpaRepository<Order, UUID> {
      * semantics, which never match {@code NULL} (a null-safe {@code IS NOT
      * DISTINCT FROM} would be needed for that). Its only real caller is
      * {@code PlaceOrderItemService}, which always passes a non-null
-     * {@code liveSessionId} on the live-purchase path — the batched cart
-     * checkout path ({@code PlaceCartOrderService}) never calls this query
-     * at all, since a cart checkout always opens a fresh Order per store
-     * rather than reusing one. Left unchanged deliberately: "fixing" the
+     * {@code liveSessionId} on the live-purchase path — STORE purchases
+     * ({@code PlaceOrderItemService}'s store path and {@code
+     * PlaceCartOrderService}) never call this query at all, since they
+     * always open a fresh Order rather than reusing one. Left unchanged deliberately: "fixing" the
      * null comparison here would be dead code for this query's only caller
      * and an unnecessary risk to the live-purchase path.
      */
@@ -42,12 +42,12 @@ interface OrderJpaRepository extends JpaRepository<Order, UUID> {
 
     @Query("""
             SELECT o FROM Order o LEFT JOIN FETCH o.items
-            WHERE o.storeId = :storeId
+            WHERE o.sellerId = :sellerId
               AND o.liveSessionId = :liveId
               AND o.status = :status
             """)
     List<Order> findReadyToShipByLive(
-            @Param("storeId") UUID storeId,
+            @Param("sellerId") UUID sellerId,
             @Param("liveId") UUID liveId,
             @Param("status") OrderStatus status);
 

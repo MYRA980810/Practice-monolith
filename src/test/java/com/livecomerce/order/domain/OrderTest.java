@@ -47,7 +47,7 @@ class OrderTest {
 
     @Test
     void openForStore_carriesTheStoreOwnerAndStoreChannel() {
-        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, null, "MXN");
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN");
 
         assertThat(order.getSellerId()).isEqualTo(SELLER_ID);
         assertThat(order.getSalesChannel()).isEqualTo(SalesChannel.STORE);
@@ -57,13 +57,13 @@ class OrderTest {
 
     @Test
     void openForStore_withoutStore_isRejected() {
-        assertThatThrownBy(() -> Order.openForStore(BUYER_ID, SELLER_ID, null, null, "MXN"))
+        assertThatThrownBy(() -> Order.openForStore(BUYER_ID, SELLER_ID, null, "MXN"))
                 .isInstanceOf(NullPointerException.class);
     }
 
     @Test
     void openForStore_withoutSeller_isRejected() {
-        assertThatThrownBy(() -> Order.openForStore(BUYER_ID, null, STORE_ID, null, "MXN"))
+        assertThatThrownBy(() -> Order.openForStore(BUYER_ID, null, STORE_ID, "MXN"))
                 .isInstanceOf(NullPointerException.class);
     }
 }

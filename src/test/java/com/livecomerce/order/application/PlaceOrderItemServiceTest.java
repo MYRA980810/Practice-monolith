@@ -1,5 +1,7 @@
 package com.livecomerce.order.application;
 
+import com.livecomerce.order.LoadOrderableProductPort;
+import com.livecomerce.order.LoadOrderableProductPort.OrderableProduct;
 import com.livecomerce.order.LoadStoreSellerPort;
 import com.livecomerce.order.application.port.in.PlaceOrderItemUseCase.PlaceOrderItemCommand;
 import com.livecomerce.order.application.port.out.LoadOrderPort;
@@ -36,6 +38,7 @@ class PlaceOrderItemServiceTest {
     @Mock StockReservationPort stockReservationPort;
     @Mock LoadStoreSellerPort loadStoreSellerPort;
     @Mock LoadStoreIdPort loadStoreIdPort;
+    @Mock LoadOrderableProductPort loadOrderableProductPort;
 
     @InjectMocks PlaceOrderItemService service;
 
@@ -52,9 +55,16 @@ class PlaceOrderItemServiceTest {
     );
 
     private static final PlaceOrderItemCommand STORE_COMMAND = PlaceOrderItemCommand.forStore(
-            BUYER_ID, STORE_ID, null, PRODUCT_ID, VARIANT_ID,
-            "Playera Roja", new BigDecimal("199.00"), "MXN", 1, OrderItemType.PRODUCT
-    );
+            BUYER_ID, PRODUCT_ID, VARIANT_ID, 2);
+
+    private static OrderableProduct catalogProduct(boolean active, boolean paused, boolean liveExclusive) {
+        return new OrderableProduct(PRODUCT_ID, VARIANT_ID, STORE_ID, "Playera Catalogo",
+                new BigDecimal("249.00"), "MXN", active, paused, liveExclusive);
+    }
+
+    private void catalogHas(OrderableProduct product) {
+        when(loadOrderableProductPort.findOrderable(PRODUCT_ID, VARIANT_ID)).thenReturn(Optional.of(product));
+    }
 
     @BeforeEach
     @SuppressWarnings("null")
@@ -102,8 +112,9 @@ class PlaceOrderItemServiceTest {
     }
 
     @Test
-    void placeItem_storeCommand_resolvesSellerFromTheStoreOwner() {
-        when(loadStoreSellerPort.findSellerIdByStoreId(STORE_ID)).thenReturn(Optional.of(SELLER_ID));
+    void placeItem_storeCommand_takesStoreNamePriceAndCurrencyFromTheCatalog() {
+        catalogHas(catalogProduct(true, false, false));
+        when(loadStoreSellerPort.findSellerIdOfOpenStore(STORE_ID)).thenReturn(Optional.of(SELLER_ID));
         when(saveOrderPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.placeItem(STORE_COMMAND);
@@ -114,16 +125,112 @@ class PlaceOrderItemServiceTest {
         assertThat(order.getSellerId()).isEqualTo(SELLER_ID);
         assertThat(order.getSalesChannel()).isEqualTo(SalesChannel.STORE);
         assertThat(order.getStoreId()).isEqualTo(STORE_ID);
+        assertThat(order.getLiveSessionId()).isNull();
+        assertThat(order.getCurrency()).isEqualTo("MXN");
+        var item = order.getItems().getFirst();
+        assertThat(item.getProductName()).isEqualTo("Playera Catalogo");
+        assertThat(item.getUnitPrice()).isEqualByComparingTo("249.00");
+        assertThat(item.getQuantity()).isEqualTo(2);
+        assertThat(item.getItemType()).isEqualTo(OrderItemType.PRODUCT);
+        verify(stockReservationPort).reserve(new StockReservationPort.ReserveStockCommand(VARIANT_ID, 2));
     }
 
     @Test
-    void placeItem_storeCommand_unknownStore_throwsStoreNotFoundAndReservesNothing() {
-        when(loadStoreSellerPort.findSellerIdByStoreId(STORE_ID)).thenReturn(Optional.empty());
+    void placeItem_storeCommand_alwaysOpensAFreshOrder_neverAppendsToALiveOrder() {
+        catalogHas(catalogProduct(true, false, false));
+        when(loadStoreSellerPort.findSellerIdOfOpenStore(STORE_ID)).thenReturn(Optional.of(SELLER_ID));
+        when(saveOrderPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.placeItem(STORE_COMMAND);
+
+        verifyNoInteractions(loadOrderPort);
+    }
+
+    @Test
+    void placeItem_storeCommand_unknownProduct_isRejectedAndReservesNothing() {
+        when(loadOrderableProductPort.findOrderable(PRODUCT_ID, VARIANT_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.placeItem(STORE_COMMAND))
-                .isInstanceOf(StoreNotFoundException.class);
+                .isInstanceOf(ProductNotAvailableException.class);
+        verifyNoInteractions(stockReservationPort, loadStoreSellerPort);
+        verify(saveOrderPort, never()).save(any());
+    }
+
+    @Test
+    void placeItem_storeCommand_inactiveProduct_isRejected() {
+        catalogHas(catalogProduct(false, false, false));
+
+        assertThatThrownBy(() -> service.placeItem(STORE_COMMAND))
+                .isInstanceOf(ProductNotAvailableException.class);
+        verifyNoInteractions(stockReservationPort);
+    }
+
+    @Test
+    void placeItem_storeCommand_pausedProduct_isRejected() {
+        catalogHas(catalogProduct(true, true, false));
+
+        assertThatThrownBy(() -> service.placeItem(STORE_COMMAND))
+                .isInstanceOf(ProductNotAvailableException.class);
+        verifyNoInteractions(stockReservationPort);
+    }
+
+    @Test
+    void placeItem_storeCommand_productExclusiveToAnActiveLive_isRejectedLikeTheCart() {
+        catalogHas(catalogProduct(true, false, true));
+
+        assertThatThrownBy(() -> service.placeItem(STORE_COMMAND))
+                .isInstanceOf(ProductLiveExclusiveException.class);
         verifyNoInteractions(stockReservationPort);
         verify(saveOrderPort, never()).save(any());
+    }
+
+    @Test
+    void placeItem_storeCommand_storeNotOpenForSales_isRejectedAndReservesNothing() {
+        catalogHas(catalogProduct(true, false, false));
+        when(loadStoreSellerPort.findSellerIdOfOpenStore(STORE_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.placeItem(STORE_COMMAND))
+                .isInstanceOf(StoreNotOpenException.class);
+        verifyNoInteractions(stockReservationPort);
+        verify(saveOrderPort, never()).save(any());
+    }
+
+    @Test
+    void storeCommand_carriesNoCallerSuppliedStorePriceNameCurrencyOrLive() {
+        assertThat(STORE_COMMAND.storeId()).isNull();
+        assertThat(STORE_COMMAND.liveSessionId()).isNull();
+        assertThat(STORE_COMMAND.productName()).isNull();
+        assertThat(STORE_COMMAND.unitPrice()).isNull();
+        assertThat(STORE_COMMAND.currency()).isNull();
+        assertThat(STORE_COMMAND.itemType()).isEqualTo(OrderItemType.PRODUCT);
+    }
+
+    @Test
+    void storeCommand_withACallerSuppliedPriceOrStore_isRejected() {
+        assertThatThrownBy(() -> new PlaceOrderItemCommand(
+                BUYER_ID, SalesChannel.STORE, null, STORE_ID, null, PRODUCT_ID, VARIANT_ID,
+                null, null, null, 1, OrderItemType.PRODUCT))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new PlaceOrderItemCommand(
+                BUYER_ID, SalesChannel.STORE, null, null, null, PRODUCT_ID, VARIANT_ID,
+                "Playera", new BigDecimal("1.00"), "MXN", 1, OrderItemType.PRODUCT))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void storeCommand_withALive_isRejected() {
+        assertThatThrownBy(() -> new PlaceOrderItemCommand(
+                BUYER_ID, SalesChannel.STORE, null, null, LIVE_ID, PRODUCT_ID, VARIANT_ID,
+                null, null, null, 1, OrderItemType.PRODUCT))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void storeCommand_requiresAProductAndVariant() {
+        assertThatThrownBy(() -> PlaceOrderItemCommand.forStore(BUYER_ID, PRODUCT_ID, null, 1))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> PlaceOrderItemCommand.forStore(BUYER_ID, null, VARIANT_ID, 1))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -141,8 +248,8 @@ class PlaceOrderItemServiceTest {
     void storeCommand_neverAcceptsASellerFromTheCaller() {
         assertThat(STORE_COMMAND.sellerId()).isNull();
         assertThatThrownBy(() -> new PlaceOrderItemCommand(
-                BUYER_ID, SalesChannel.STORE, SELLER_ID, STORE_ID, null, PRODUCT_ID, VARIANT_ID,
-                "Playera", new BigDecimal("1.00"), "MXN", 1, OrderItemType.PRODUCT))
+                BUYER_ID, SalesChannel.STORE, SELLER_ID, null, null, PRODUCT_ID, VARIANT_ID,
+                null, null, null, 1, OrderItemType.PRODUCT))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

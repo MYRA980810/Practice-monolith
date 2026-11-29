@@ -11,6 +11,9 @@ import java.util.UUID;
  */
 public interface LoadStoreSellerPort {
 
-    /** The store owner's user id; empty if the store does not exist. */
-    Optional<UUID> findSellerIdByStoreId(UUID storeId);
+    /**
+     * The store owner's user id, only while the store is open for sales (active, not suspended
+     * and not temporarily closed); empty if the store does not exist or is not open.
+     */
+    Optional<UUID> findSellerIdOfOpenStore(UUID storeId);
 }

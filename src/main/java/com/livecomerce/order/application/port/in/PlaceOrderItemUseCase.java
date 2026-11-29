@@ -12,9 +12,14 @@ public interface PlaceOrderItemUseCase {
     Order placeItem(PlaceOrderItemCommand command);
 
     /**
-     * Build with {@link #forLive} or {@link #forStore}. A LIVE command carries the live's seller
-     * (resolved by the {@code live} module from the live itself); a STORE command never carries a
-     * seller — the service resolves it from the store owner, so a caller cannot pick it.
+     * Build with {@link #forLive} or {@link #forStore}.
+     * <ul>
+     *   <li>LIVE: built by the {@code live} module from the live itself — it carries the live's
+     *       seller, the live and the live product's snapshot (name, price, currency).</li>
+     *   <li>STORE: carries only what the buyer chooses (product, variant, quantity). The store,
+     *       seller, name, price and currency are resolved by the service from the catalog and the
+     *       store, so a caller can never pick them; a STORE item never belongs to a live.</li>
+     * </ul>
      */
     record PlaceOrderItemCommand(
             UUID buyerId,
@@ -37,9 +42,16 @@ public interface PlaceOrderItemUseCase {
             if (salesChannel == SalesChannel.LIVE && (sellerId == null || liveSessionId == null)) {
                 throw new IllegalArgumentException("A LIVE order item requires the live's seller and the live");
             }
-            if (salesChannel == SalesChannel.STORE && (sellerId != null || storeId == null)) {
-                throw new IllegalArgumentException(
-                        "A STORE order item requires a store and never a caller-supplied seller");
+            if (salesChannel == SalesChannel.STORE) {
+                if (sellerId != null || storeId != null || liveSessionId != null
+                        || productName != null || unitPrice != null || currency != null) {
+                    throw new IllegalArgumentException(
+                            "A STORE order item never carries a caller-supplied seller, store, live, name, "
+                                    + "price or currency: they are resolved from the catalog");
+                }
+                if (productId == null || variantId == null) {
+                    throw new IllegalArgumentException("A STORE order item requires a product and a variant");
+                }
             }
         }
 
@@ -51,12 +63,9 @@ public interface PlaceOrderItemUseCase {
                     productId, variantId, productName, unitPrice, currency, quantity, itemType);
         }
 
-        public static PlaceOrderItemCommand forStore(UUID buyerId, UUID storeId, UUID liveSessionId,
-                                                     UUID productId, UUID variantId, String productName,
-                                                     BigDecimal unitPrice, String currency, int quantity,
-                                                     OrderItemType itemType) {
-            return new PlaceOrderItemCommand(buyerId, SalesChannel.STORE, null, storeId, liveSessionId,
-                    productId, variantId, productName, unitPrice, currency, quantity, itemType);
+        public static PlaceOrderItemCommand forStore(UUID buyerId, UUID productId, UUID variantId, int quantity) {
+            return new PlaceOrderItemCommand(buyerId, SalesChannel.STORE, null, null, null,
+                    productId, variantId, null, null, null, quantity, OrderItemType.PRODUCT);
         }
     }
 }

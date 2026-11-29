@@ -3,6 +3,7 @@ package com.livecomerce.order.api;
 import com.livecomerce.order.application.InvalidOrderStateException;
 import com.livecomerce.order.application.OrderNotFoundException;
 import com.livecomerce.order.application.OrderNotOwnedByBuyerException;
+import com.livecomerce.order.application.OrderNotOwnedBySellerException;
 import com.livecomerce.order.application.port.in.*;
 import com.livecomerce.order.application.port.in.GetOrderUseCase.ReadyToShipResult;
 import com.livecomerce.order.domain.Order;
@@ -103,6 +104,28 @@ class OrderControllerTest {
 
     @Test
     void placeItem_withValidRequest_returns201WithOrder() throws Exception {
+        var productId = UUID.randomUUID();
+        var variantId = UUID.randomUUID();
+        when(placeOrderItemUseCase.placeItem(any())).thenReturn(buildOrder());
+
+        mvc.perform(post("/api/orders/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"productId":"%s","variantId":"%s","quantity":2}
+                                """.formatted(productId, variantId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.items").isArray())
+                .andExpect(jsonPath("$.items[0].productName").value("Playera Roja"));
+
+        verify(placeOrderItemUseCase).placeItem(
+                PlaceOrderItemUseCase.PlaceOrderItemCommand.forStore(BUYER_ID, productId, variantId, 2));
+    }
+
+    @Test
+    void placeItem_ignoresClientSuppliedStorePriceNameAndCurrency() throws Exception {
+        var productId = UUID.randomUUID();
+        var variantId = UUID.randomUUID();
         when(placeOrderItemUseCase.placeItem(any())).thenReturn(buildOrder());
 
         mvc.perform(post("/api/orders/items")
@@ -110,19 +133,41 @@ class OrderControllerTest {
                         .content("""
                                 {
                                   "storeId":"%s",
-                                  "liveSessionId":"%s",
                                   "productId":"%s",
                                   "variantId":"%s",
-                                  "productName":"Playera Roja",
-                                  "unitPrice":199.00,
-                                  "currency":"MXN",
+                                  "productName":"Cheap",
+                                  "unitPrice":0.01,
+                                  "currency":"USD",
                                   "quantity":1
                                 }
-                                """.formatted(STORE_ID, LIVE_ID, UUID.randomUUID(), UUID.randomUUID())))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("OPEN"))
-                .andExpect(jsonPath("$.items").isArray())
-                .andExpect(jsonPath("$.items[0].productName").value("Playera Roja"));
+                                """.formatted(STORE_ID, productId, variantId)))
+                .andExpect(status().isCreated());
+
+        // Only product, variant and quantity reach the use case; the rest is resolved server-side.
+        verify(placeOrderItemUseCase).placeItem(
+                PlaceOrderItemUseCase.PlaceOrderItemCommand.forStore(BUYER_ID, productId, variantId, 1));
+    }
+
+    @Test
+    void placeItem_withLiveSessionId_returns400_livePurchasesGoThroughTheLiveBuyEndpoint() throws Exception {
+        mvc.perform(post("/api/orders/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"liveSessionId":"%s","productId":"%s","variantId":"%s","quantity":1}
+                                """.formatted(LIVE_ID, UUID.randomUUID(), UUID.randomUUID())))
+                .andExpect(status().isBadRequest());
+
+        org.mockito.Mockito.verifyNoInteractions(placeOrderItemUseCase);
+    }
+
+    @Test
+    void placeItem_withoutVariant_returns400() throws Exception {
+        mvc.perform(post("/api/orders/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"productId":"%s","quantity":1}
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -286,8 +331,9 @@ class OrderControllerTest {
     // --- POST /api/orders/{id}/ship (SELLER) ---
 
     @Test
-    void ship_asSeller_returns200WithTrackingNumber() throws Exception {
-        setPrincipal(UUID.randomUUID(), "ROLE_SELLER");
+    void ship_asSeller_passesTheAuthenticatedSellerToTheUseCase() throws Exception {
+        var sellerId = UUID.randomUUID();
+        setPrincipal(sellerId, "ROLE_SELLER");
         var shipped = buildOrder();
         when(shipOrderUseCase.ship(any())).thenReturn(shipped);
 
@@ -297,6 +343,23 @@ class OrderControllerTest {
                                 {"trackingNumber":"MX123456789"}
                                 """))
                 .andExpect(status().isOk());
+
+        verify(shipOrderUseCase).ship(new ShipOrderUseCase.ShipOrderCommand(ORDER_ID, sellerId, "MX123456789"));
+    }
+
+    @Test
+    void ship_orderOfAnotherSeller_returns403() throws Exception {
+        var sellerId = UUID.randomUUID();
+        setPrincipal(sellerId, "ROLE_SELLER");
+        when(shipOrderUseCase.ship(any())).thenThrow(new OrderNotOwnedBySellerException(ORDER_ID, sellerId));
+
+        mvc.perform(post("/api/orders/{id}/ship", ORDER_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"trackingNumber":"MX123456789"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.type").value("https://livecomerce.com/errors/order-not-owned-by-seller"));
     }
 
     // --- POST /api/orders/{id}/deliver (BUYER) ---

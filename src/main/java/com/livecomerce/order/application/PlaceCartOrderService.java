@@ -14,10 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
  * Places exactly one {@link Order} per store checkout, with N items from N
  * input lines, saved once. Unlike {@code PlaceOrderItemService}, this never
  * looks up an existing open order to append to — a cart checkout always
- * opens a fresh STORE Order (design D2: {@code Order.openForStore(buyerId,
- * sellerId, storeId, null, currency)} is hardcoded, making live-scoping
- * unrepresentable on this path). The seller is always the store owner,
- * resolved server-side through {@link LoadStoreSellerPort}.
+ * opens a fresh STORE Order (design D2: a STORE order never belongs to a
+ * live, see {@code Order.openForStore}). The seller is always the store
+ * owner, resolved server-side through {@link LoadStoreSellerPort}, and the
+ * store must be open for sales.
  */
 @Service
 @RequiredArgsConstructor
@@ -33,9 +33,9 @@ public class PlaceCartOrderService implements PlaceCartOrderUseCase {
 
     @Override
     public Order placeOrder(PlaceCartOrderCommand command) {
-        var sellerId = loadStoreSellerPort.findSellerIdByStoreId(command.storeId())
-                .orElseThrow(() -> StoreNotFoundException.byStoreId(command.storeId()));
-        var order = Order.openForStore(command.buyerId(), sellerId, command.storeId(), null, command.currency());
+        var sellerId = loadStoreSellerPort.findSellerIdOfOpenStore(command.storeId())
+                .orElseThrow(() -> new StoreNotOpenException(command.storeId()));
+        var order = Order.openForStore(command.buyerId(), sellerId, command.storeId(), command.currency());
 
         for (var line : command.lines()) {
             if (line.variantId() != null) {

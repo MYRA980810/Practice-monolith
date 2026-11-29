@@ -102,6 +102,37 @@ class OrderSellerPersistenceTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    @Test
+    void readyToShipByLive_isScopedByTheOrdersSeller_includingStoreLessSellers() {
+        var storeLessSeller = seedUser("SELLER");
+        var otherSeller     = seedUser("SELLER");
+        var otherStore      = seedStore(otherSeller);
+        var buyerId         = seedUser("BUYER");
+        var liveId          = seedLive(storeLessSeller);
+
+        var ownPaid = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO orders (id, buyer_id, live_id, seller_id, sales_channel, status)
+                VALUES (?, ?, ?, ?, 'LIVE', 'PAID')
+                """, ownPaid, buyerId, liveId, storeLessSeller);
+        // Same live, another seller's order (carrying that seller's store): never visible.
+        jdbc.update("""
+                INSERT INTO orders (id, buyer_id, live_id, store_id, seller_id, sales_channel, status)
+                VALUES (?, ?, ?, ?, ?, 'LIVE', 'PAID')
+                """, UUID.randomUUID(), seedUser("BUYER"), liveId, otherStore, otherSeller);
+        // Own order not yet paid: not ready to ship.
+        jdbc.update("""
+                INSERT INTO orders (id, buyer_id, live_id, seller_id, sales_channel, status)
+                VALUES (?, ?, ?, ?, 'LIVE', 'OPEN')
+                """, UUID.randomUUID(), seedUser("BUYER"), liveId, storeLessSeller);
+
+        assertThat(adapter.loadReadyToShipByLive(storeLessSeller, liveId))
+                .extracting(o -> o.getId())
+                .containsExactly(ownPaid);
+        assertThat(adapter.loadReadyToShipByLive(otherSeller, liveId)).hasSize(1);
+        assertThat(adapter.loadReadyToShipByLive(UUID.randomUUID(), liveId)).isEmpty();
+    }
+
     private UUID seedUser(String role) {
         var id = UUID.randomUUID();
         jdbc.update("""

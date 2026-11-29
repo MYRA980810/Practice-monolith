@@ -61,7 +61,7 @@ class PlaceCartOrderServiceTest {
     }
 
     private void storeOwnedBySeller() {
-        when(loadStoreSellerPort.findSellerIdByStoreId(STORE_ID)).thenReturn(Optional.of(SELLER_ID));
+        when(loadStoreSellerPort.findSellerIdOfOpenStore(STORE_ID)).thenReturn(Optional.of(SELLER_ID));
     }
 
     @Test
@@ -82,14 +82,14 @@ class PlaceCartOrderServiceTest {
     }
 
     @Test
-    void placeOrder_unknownStore_throwsStoreNotFoundAndReservesNothing() {
-        when(loadStoreSellerPort.findSellerIdByStoreId(STORE_ID)).thenReturn(Optional.empty());
+    void placeOrder_unknownOrClosedStore_throwsStoreNotOpenAndReservesNothing() {
+        when(loadStoreSellerPort.findSellerIdOfOpenStore(STORE_ID)).thenReturn(Optional.empty());
         var command = new PlaceCartOrderCommand(BUYER_ID, STORE_ID, "MXN", java.util.List.of(
                 new Line(PRODUCT_1, VARIANT_1, "Playera", new BigDecimal("100.00"), 1, OrderItemType.PRODUCT)
         ));
 
         assertThatThrownBy(() -> service.placeOrder(command))
-                .isInstanceOf(StoreNotFoundException.class);
+                .isInstanceOf(StoreNotOpenException.class);
         verifyNoInteractions(stockReservationPort);
         verify(saveOrderPort, never()).save(any());
     }

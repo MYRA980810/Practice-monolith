@@ -8,5 +8,6 @@ public interface ShipOrderUseCase {
 
     Order ship(ShipOrderCommand command);
 
-    record ShipOrderCommand(UUID orderId, String trackingNumber) {}
+    /** {@code sellerId} is the authenticated user id (JWT); only the order's seller can ship it. */
+    record ShipOrderCommand(UUID orderId, UUID sellerId, String trackingNumber) {}
 }

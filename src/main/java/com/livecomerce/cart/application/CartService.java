@@ -48,7 +48,9 @@ public class CartService implements AddToCartUseCase, ChangeQuantityUseCase, Rem
         var ref = new CartLineRef(command.productId(), command.variantId());
         var info = loadCartProductInfoPort.loadForCart(Set.of(ref)).get(ref);
 
-        if (info == null) {
+        // The cart's store comes from the client: a product of another store is never filed under
+        // it, or the checkout would open the order for the wrong seller.
+        if (info == null || !info.storeId().equals(command.storeId())) {
             return AddToCartResult.rejected(REASON_UNAVAILABLE);
         }
         if (info.exclusiveToActiveLive()) {
