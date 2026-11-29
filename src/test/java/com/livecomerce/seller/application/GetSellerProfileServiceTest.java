@@ -9,6 +9,7 @@ import com.livecomerce.seller.LoadSellerRatingPort.SellerRating;
 import com.livecomerce.seller.LoadSellerStorePort;
 import com.livecomerce.seller.LoadSellerStorePort.SellerStore;
 import com.livecomerce.seller.application.query.SellerProfileView;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,11 +39,13 @@ class GetSellerProfileServiceTest {
     @Mock LoadSellerRatingPort      ratingPort;
     @Mock LoadSellerStorePort       storePort;
 
+    SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+
     GetSellerProfileService service;
 
     @BeforeEach
     void setUp() {
-        service = new GetSellerProfileService(identityPort, cityPort, livesPort, ratingPort, storePort);
+        service = new GetSellerProfileService(identityPort, cityPort, livesPort, ratingPort, storePort, meterRegistry);
         // lenient: the not-found tests replace it
         lenient().when(identityPort.loadSeller(SELLER_ID))
                 .thenReturn(Optional.of(new SellerIdentity("jane-doe", "https://cdn/avatar.png")));
@@ -60,6 +63,7 @@ class GetSellerProfileServiceTest {
         assertThat(profile).isEqualTo(new SellerProfileView(
                 SELLER_ID, "jane-doe", "https://cdn/avatar.png", "Guadalajara", 12L, 4.6, 37L,
                 new SellerProfileView.StoreRef("jane-shop", "Jane Shop")));
+        assertThat(meterRegistry.find(GetSellerProfileService.DEGRADED_FIELD_METRIC).counters()).isEmpty();
     }
 
     @Test
@@ -111,6 +115,8 @@ class GetSellerProfileServiceTest {
         assertThat(profile.livesCount()).isEqualTo(3L);
         assertThat(profile.averageRating()).isEqualTo(4.0);
         assertThat(profile.store()).isNotNull();
+        assertThat(degraded("city", "other")).isEqualTo(1);
+        assertThat(meterRegistry.find(GetSellerProfileService.DEGRADED_FIELD_METRIC).counters()).hasSize(1);
     }
 
     @Test
@@ -138,6 +144,7 @@ class GetSellerProfileServiceTest {
         assertThat(profile.averageRating()).isNull();
         assertThat(profile.reviewCount()).isNull();
         assertThat(profile.livesCount()).isEqualTo(1L);
+        assertThat(degraded("rating", "other")).isEqualTo(1);
     }
 
     @Test
@@ -165,6 +172,11 @@ class GetSellerProfileServiceTest {
         assertThat(profile).isEqualTo(new SellerProfileView(
                 SELLER_ID, "jane-doe", "https://cdn/avatar.png", null, null, null, null, null));
         verifyNoInteractions(livesPort, ratingPort, storePort);
+        // the failed lookup and every skipped one are counted
+        assertThat(degraded("city", "resource")).isEqualTo(1);
+        assertThat(degraded("livesCount", "resource")).isEqualTo(1);
+        assertThat(degraded("rating", "resource")).isEqualTo(1);
+        assertThat(degraded("store", "resource")).isEqualTo(1);
     }
 
     @Test
@@ -180,6 +192,10 @@ class GetSellerProfileServiceTest {
         assertThat(profile.reviewCount()).isNull();
         assertThat(profile.store()).isNull();
         verifyNoInteractions(ratingPort, storePort);
+        assertThat(meterRegistry.find(GetSellerProfileService.DEGRADED_FIELD_METRIC).tag("field", "city").counter())
+                .isNull();
+        assertThat(degraded("livesCount", "resource")).isEqualTo(1);
+        assertThat(degraded("store", "resource")).isEqualTo(1);
     }
 
     @Test
@@ -190,5 +206,11 @@ class GetSellerProfileServiceTest {
         service.getProfile(SELLER_ID);
 
         verifyNoInteractions(livesPort, ratingPort, storePort);
+    }
+
+    private double degraded(String field, String reason) {
+        var counter = meterRegistry.find(GetSellerProfileService.DEGRADED_FIELD_METRIC)
+                .tag("field", field).tag("reason", reason).counter();
+        return counter == null ? 0 : counter.count();
     }
 }
