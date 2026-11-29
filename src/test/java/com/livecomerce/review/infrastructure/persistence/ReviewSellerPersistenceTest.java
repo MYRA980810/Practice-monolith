@@ -6,6 +6,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.UUID;
@@ -24,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ReviewSellerPersistenceTest {
 
     @Autowired ReviewJpaRepository reviewRepository;
+    @Autowired ReviewStoreOwnerRepository storeOwnerRepository;
     @Autowired JdbcTemplate jdbc;
 
     @Test
@@ -51,6 +54,39 @@ class ReviewSellerPersistenceTest {
                 VALUES (?, ?, 5, 5, 5, 5, 5.00)
                 """, orderId, buyerId))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void findBySellerId_returnsAllOfTheSellersReviewsWithOrWithoutStore_newestFirst() {
+        var sellerId = seedUser("SELLER");
+        var storeId  = seedStore(sellerId);
+        var older    = seedReview(sellerId, storeId, 5);
+        var newer    = seedReview(sellerId, null, 3);
+        seedReview(seedUser("SELLER"), null, 4); // another seller's review: never listed
+        jdbc.update("UPDATE reviews SET created_at = NOW() - INTERVAL '1 day' WHERE order_id = ?", older.getOrderId());
+
+        var page = reviewRepository.findBySellerId(sellerId,
+                PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createdAt")));
+
+        assertThat(page.getTotalElements()).isEqualTo(2);
+        assertThat(page.getContent()).extracting(Review::getOrderId)
+                .containsExactly(newer.getOrderId(), older.getOrderId());
+    }
+
+    @Test
+    void findBySellerId_whenSellerHasNoReviews_returnsAnEmptyPage() {
+        var page = reviewRepository.findBySellerId(UUID.randomUUID(), PageRequest.of(0, 20));
+
+        assertThat(page.getContent()).isEmpty();
+    }
+
+    @Test
+    void storeOwnerLookup_resolvesTheStoresOwner_andNothingForAnUnknownStore() {
+        var sellerId = seedUser("SELLER");
+        var storeId  = seedStore(sellerId);
+
+        assertThat(storeOwnerRepository.findOwnerId(storeId)).contains(sellerId);
+        assertThat(storeOwnerRepository.findOwnerId(UUID.randomUUID())).isEmpty();
     }
 
     // --- seeding helpers ---

@@ -12,5 +12,5 @@ public interface ReviewPersistencePort {
 
     boolean existsByOrderId(UUID orderId);
 
-    Page<Review> findByStoreId(UUID storeId, Pageable pageable);
+    Page<Review> findBySellerId(UUID sellerId, Pageable pageable);
 }

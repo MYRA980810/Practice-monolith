@@ -48,8 +48,8 @@ class ReviewPersistenceAdapter implements ReviewPersistencePort, LoadProductRevi
     }
 
     @Override
-    public Page<Review> findByStoreId(UUID storeId, Pageable pageable) {
-        return repository.findByStoreId(storeId, pageable);
+    public Page<Review> findBySellerId(UUID sellerId, Pageable pageable) {
+        return repository.findBySellerId(sellerId, pageable);
     }
 
     @Override

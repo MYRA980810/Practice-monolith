@@ -7,6 +7,7 @@ import java.util.UUID;
 
 public record ReviewView(
         UUID orderId,
+        UUID sellerId,
         UUID storeId,
         String buyerDisplayName,
         int descriptionAccuracyRating,

@@ -9,12 +9,14 @@ import java.util.UUID;
 
 /**
  * Public shape for {@code GET /api/products/{id}/reviews} ({@code permitAll}, same
- * as its sibling {@code GET /api/stores/{storeId}/reviews}). Deliberately omits
- * {@code orderId} for the same reason as {@link StoreReviewResponse}: it was never
+ * as its siblings {@code GET /api/sellers/{sellerId}/reviews} and
+ * {@code GET /api/stores/{storeId}/reviews}). Deliberately omits
+ * {@code orderId} for the same reason as {@link SellerReviewResponse}: it was never
  * masked for anonymous reviews and would let anyone deanonymize the buyer via
  * {@code GET /api/orders/{id}}.
  */
 public record ProductReviewResponse(
+        UUID sellerId,
         UUID storeId,
         String buyerDisplayName,
         int descriptionAccuracyRating,
@@ -30,6 +32,7 @@ public record ProductReviewResponse(
 ) {
     public static ProductReviewResponse from(ReviewView view) {
         return new ProductReviewResponse(
+                view.sellerId(),
                 view.storeId(),
                 view.buyerDisplayName(),
                 view.descriptionAccuracyRating(),
