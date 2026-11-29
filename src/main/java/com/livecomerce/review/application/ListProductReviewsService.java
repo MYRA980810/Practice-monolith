@@ -58,6 +58,7 @@ public class ListProductReviewsService implements ListProductReviewsUseCase {
                 .toList();
         return new ReviewView(
                 review.getOrderId(),
+                review.getSellerId(),
                 review.getStoreId(),
                 displayName,
                 review.getDescriptionAccuracyRating(),

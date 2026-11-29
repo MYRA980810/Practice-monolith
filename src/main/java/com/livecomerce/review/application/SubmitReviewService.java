@@ -48,8 +48,10 @@ public class SubmitReviewService implements SubmitReviewUseCase {
             throw new IncompleteProductRatingsException(command.orderId());
         }
 
+        // The seller always comes from the order, never from the client; the store is only set
+        // when the order has one (a store-less seller's live orders do not).
         var review = Review.create(
-                command.orderId(), order.storeId(), command.buyerId(),
+                command.orderId(), order.sellerId(), order.storeId(), command.buyerId(),
                 command.descriptionAccuracyRating(), command.packagingConditionRating(),
                 command.deliveryTimelinessRating(), command.sellerAttentionRating(),
                 command.comment(), command.anonymous());
@@ -78,7 +80,8 @@ public class SubmitReviewService implements SubmitReviewUseCase {
             throw new ReviewAlreadyExistsException(command.orderId());
         }
 
-        eventPublisher.publishEvent(new ReviewSubmittedEvent(review.getOrderId(), review.getStoreId(), review.getBuyerId()));
+        eventPublisher.publishEvent(new ReviewSubmittedEvent(
+                review.getOrderId(), review.getSellerId(), review.getStoreId(), review.getBuyerId()));
 
         return review;
     }

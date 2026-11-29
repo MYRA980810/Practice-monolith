@@ -1,13 +1,14 @@
 package com.livecomerce.review.api;
 
 import com.livecomerce.review.application.port.in.ListProductReviewsUseCase;
-import com.livecomerce.review.application.port.in.ListStoreReviewsUseCase;
+import com.livecomerce.review.application.port.in.ListSellerReviewsUseCase;
 import com.livecomerce.review.application.port.in.SubmitReviewUseCase;
 import com.livecomerce.shared.UserPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -22,7 +23,7 @@ import java.util.UUID;
 class ReviewController {
 
     private final SubmitReviewUseCase submitReviewUseCase;
-    private final ListStoreReviewsUseCase listStoreReviewsUseCase;
+    private final ListSellerReviewsUseCase listSellerReviewsUseCase;
     private final ListProductReviewsUseCase listProductReviewsUseCase;
 
     @PostMapping("/api/orders/{orderId}/review")
@@ -51,11 +52,19 @@ class ReviewController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ReviewResponse.from(review));
     }
 
+    @GetMapping("/api/sellers/{sellerId}/reviews")
+    ResponseEntity<Page<SellerReviewResponse>> listSellerReviews(
+            @PathVariable UUID sellerId,
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        return ResponseEntity.ok(listSellerReviewsUseCase.listBySeller(sellerId, pageable).map(SellerReviewResponse::from));
+    }
+
+    /** Kept for compatibility: a store shows its owner's (seller) reviews. */
     @GetMapping("/api/stores/{storeId}/reviews")
-    ResponseEntity<Page<StoreReviewResponse>> listStoreReviews(
+    ResponseEntity<Page<SellerReviewResponse>> listStoreReviews(
             @PathVariable UUID storeId,
-            @PageableDefault(size = 20) Pageable pageable) {
-        return ResponseEntity.ok(listStoreReviewsUseCase.listByStore(storeId, pageable).map(StoreReviewResponse::from));
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        return ResponseEntity.ok(listSellerReviewsUseCase.listByStore(storeId, pageable).map(SellerReviewResponse::from));
     }
 
     @GetMapping("/api/products/{id}/reviews")

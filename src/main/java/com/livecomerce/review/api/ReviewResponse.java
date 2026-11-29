@@ -11,6 +11,7 @@ import java.util.UUID;
 
 public record ReviewResponse(
         UUID orderId,
+        UUID sellerId,
         UUID storeId,
         UUID buyerId,
         int descriptionAccuracyRating,
@@ -36,6 +37,7 @@ public record ReviewResponse(
                 .toList();
         return new ReviewResponse(
                 review.getOrderId(),
+                review.getSellerId(),
                 review.getStoreId(),
                 review.getBuyerId(),
                 review.getDescriptionAccuracyRating(),

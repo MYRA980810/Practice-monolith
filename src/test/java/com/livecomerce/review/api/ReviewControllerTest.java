@@ -6,7 +6,7 @@ import com.livecomerce.review.application.ReviewAlreadyExistsException;
 import com.livecomerce.review.application.ReviewOrderNotFoundException;
 import com.livecomerce.review.application.ReviewOrderNotOwnedException;
 import com.livecomerce.review.application.port.in.ListProductReviewsUseCase;
-import com.livecomerce.review.application.port.in.ListStoreReviewsUseCase;
+import com.livecomerce.review.application.port.in.ListSellerReviewsUseCase;
 import com.livecomerce.review.application.port.in.SubmitReviewUseCase;
 import com.livecomerce.review.application.query.ReviewView;
 import com.livecomerce.review.domain.Review;
@@ -64,10 +64,11 @@ class ReviewControllerTest {
     @Autowired MockMvc mvc;
 
     @MockitoBean SubmitReviewUseCase submitReviewUseCase;
-    @MockitoBean ListStoreReviewsUseCase listStoreReviewsUseCase;
+    @MockitoBean ListSellerReviewsUseCase listSellerReviewsUseCase;
     @MockitoBean ListProductReviewsUseCase listProductReviewsUseCase;
 
     private static final UUID BUYER_ID      = UUID.randomUUID();
+    private static final UUID SELLER_ID     = UUID.randomUUID();
     private static final UUID STORE_ID      = UUID.randomUUID();
     private static final UUID ORDER_ID      = UUID.randomUUID();
     private static final UUID ORDER_ITEM_ID = UUID.randomUUID();
@@ -107,7 +108,7 @@ class ReviewControllerTest {
 
     @Test
     void submitReview_withValidRequest_returns201() throws Exception {
-        var review = Review.create(ORDER_ID, STORE_ID, BUYER_ID, 5, 4, 5, 5, "Todo perfecto", false);
+        var review = Review.create(ORDER_ID, SELLER_ID, STORE_ID, BUYER_ID, 5, 4, 5, 5, "Todo perfecto", false);
         when(submitReviewUseCase.submitReview(any())).thenReturn(review);
 
         mvc.perform(post("/api/orders/{orderId}/review", ORDER_ID)
@@ -115,6 +116,7 @@ class ReviewControllerTest {
                         .content(validRequestBody()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.orderId").value(ORDER_ID.toString()))
+                .andExpect(jsonPath("$.sellerId").value(SELLER_ID.toString()))
                 .andExpect(jsonPath("$.storeId").value(STORE_ID.toString()));
     }
 
@@ -189,9 +191,9 @@ class ReviewControllerTest {
 
     @Test
     void listStoreReviews_returns200WithPage() throws Exception {
-        var view = new ReviewView(ORDER_ID, STORE_ID, "Comprador verificado", 5, 4, 5, 5,
+        var view = new ReviewView(ORDER_ID, SELLER_ID, STORE_ID, "Comprador verificado", 5, 4, 5, 5,
                 new java.math.BigDecimal("4.75"), "Todo perfecto", true, List.of(), List.of(), OffsetDateTime.now());
-        when(listStoreReviewsUseCase.listByStore(eq(STORE_ID), any())).thenReturn(new PageImpl<>(List.of(view)));
+        when(listSellerReviewsUseCase.listByStore(eq(STORE_ID), any())).thenReturn(new PageImpl<>(List.of(view)));
 
         mvc.perform(get("/api/stores/{storeId}/reviews", STORE_ID))
                 .andExpect(status().isOk())
@@ -202,9 +204,9 @@ class ReviewControllerTest {
     void listStoreReviews_neverLeaksOrderId() throws Exception {
         // orderId lets anyone deanonymize a buyer via GET /api/orders/{id}; the public
         // listing must never serialize it, anonymous review or not.
-        var view = new ReviewView(ORDER_ID, STORE_ID, "Comprador verificado", 5, 4, 5, 5,
+        var view = new ReviewView(ORDER_ID, SELLER_ID, STORE_ID, "Comprador verificado", 5, 4, 5, 5,
                 new java.math.BigDecimal("4.75"), "Todo perfecto", true, List.of(), List.of(), OffsetDateTime.now());
-        when(listStoreReviewsUseCase.listByStore(eq(STORE_ID), any())).thenReturn(new PageImpl<>(List.of(view)));
+        when(listSellerReviewsUseCase.listByStore(eq(STORE_ID), any())).thenReturn(new PageImpl<>(List.of(view)));
 
         mvc.perform(get("/api/stores/{storeId}/reviews", STORE_ID))
                 .andExpect(status().isOk())
@@ -212,11 +214,53 @@ class ReviewControllerTest {
                 .andExpect(jsonPath("$.content[0].storeId").value(STORE_ID.toString()));
     }
 
+    @Test
+    void listStoreReviews_exposesTheOwningSeller() throws Exception {
+        var view = new ReviewView(ORDER_ID, SELLER_ID, null, "Comprador verificado", 5, 4, 5, 5,
+                new java.math.BigDecimal("4.75"), "Todo perfecto", true, List.of(), List.of(), OffsetDateTime.now());
+        when(listSellerReviewsUseCase.listByStore(eq(STORE_ID), any())).thenReturn(new PageImpl<>(List.of(view)));
+
+        mvc.perform(get("/api/stores/{storeId}/reviews", STORE_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].sellerId").value(SELLER_ID.toString()))
+                .andExpect(jsonPath("$.content[0].storeId").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    // --- GET /api/sellers/{sellerId}/reviews ---
+
+    @Test
+    void listSellerReviews_returns200WithPageAndNeverLeaksOrderId() throws Exception {
+        var view = new ReviewView(ORDER_ID, SELLER_ID, null, "Ana López", 5, 4, 5, 5,
+                new java.math.BigDecimal("4.75"), "Todo perfecto", false, List.of(), List.of(), OffsetDateTime.now());
+        when(listSellerReviewsUseCase.listBySeller(eq(SELLER_ID), any())).thenReturn(new PageImpl<>(List.of(view)));
+
+        mvc.perform(get("/api/sellers/{sellerId}/reviews", SELLER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].buyerDisplayName").value("Ana López"))
+                .andExpect(jsonPath("$.content[0].sellerId").value(SELLER_ID.toString()))
+                .andExpect(jsonPath("$.content[0].orderId").doesNotExist());
+    }
+
+    @Test
+    void listSellerReviews_defaultsToNewestFirst() throws Exception {
+        when(listSellerReviewsUseCase.listBySeller(eq(SELLER_ID), any())).thenReturn(new PageImpl<>(List.of()));
+
+        mvc.perform(get("/api/sellers/{sellerId}/reviews", SELLER_ID))
+                .andExpect(status().isOk());
+
+        var pageable = org.mockito.ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
+        org.mockito.Mockito.verify(listSellerReviewsUseCase).listBySeller(eq(SELLER_ID), pageable.capture());
+        org.assertj.core.api.Assertions.assertThat(pageable.getValue().getPageSize()).isEqualTo(20);
+        org.assertj.core.api.Assertions.assertThat(pageable.getValue().getSort().getOrderFor("createdAt"))
+                .isNotNull()
+                .satisfies(order -> org.assertj.core.api.Assertions.assertThat(order.isDescending()).isTrue());
+    }
+
     // --- GET /api/products/{id}/reviews ---
 
     @Test
     void listProductReviews_returns200WithPage() throws Exception {
-        var view = new ReviewView(ORDER_ID, STORE_ID, "Comprador verificado", 5, 4, 5, 5,
+        var view = new ReviewView(ORDER_ID, SELLER_ID, STORE_ID, "Comprador verificado", 5, 4, 5, 5,
                 new java.math.BigDecimal("4.75"), "Todo perfecto", true,
                 List.of(), List.of(new ReviewView.ProductRatingInfo(PRODUCT_ID, 5)), OffsetDateTime.now());
         when(listProductReviewsUseCase.listByProduct(eq(PRODUCT_ID), any())).thenReturn(new PageImpl<>(List.of(view)));
@@ -229,7 +273,7 @@ class ReviewControllerTest {
 
     @Test
     void listProductReviews_neverLeaksOrderId() throws Exception {
-        var view = new ReviewView(ORDER_ID, STORE_ID, "Comprador verificado", 5, 4, 5, 5,
+        var view = new ReviewView(ORDER_ID, SELLER_ID, STORE_ID, "Comprador verificado", 5, 4, 5, 5,
                 new java.math.BigDecimal("4.75"), "Todo perfecto", true,
                 List.of(), List.of(new ReviewView.ProductRatingInfo(PRODUCT_ID, 5)), OffsetDateTime.now());
         when(listProductReviewsUseCase.listByProduct(eq(PRODUCT_ID), any())).thenReturn(new PageImpl<>(List.of(view)));

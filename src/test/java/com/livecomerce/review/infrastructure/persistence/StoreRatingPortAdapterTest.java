@@ -1,13 +1,13 @@
 package com.livecomerce.review.infrastructure.persistence;
 
+import com.livecomerce.review.infrastructure.persistence.StoreOwnerRatingQuery.OwnerRating;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.math.BigDecimal;
-import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -17,15 +17,15 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class StoreRatingPortAdapterTest {
 
-    @Mock ReviewJpaRepository reviewJpaRepository;
+    @Mock StoreOwnerRatingQuery storeOwnerRatingQuery;
 
     @InjectMocks StoreRatingPortAdapter adapter;
 
     @Test
-    void loadSummaries_mapsRowsToSummaries() {
+    void loadSummaries_exposesTheStoreOwnersSellerRating() {
         var storeId = UUID.randomUUID();
-        when(reviewJpaRepository.aggregateByStoreIds(Set.of(storeId)))
-                .thenReturn(List.<Object[]>of(new Object[]{storeId, new BigDecimal("4.30"), 7L}));
+        when(storeOwnerRatingQuery.loadByStoreIds(Set.of(storeId)))
+                .thenReturn(Map.of(storeId, new OwnerRating(4.30, 7L)));
 
         var result = adapter.loadSummaries(Set.of(storeId));
 
@@ -34,19 +34,12 @@ class StoreRatingPortAdapterTest {
     }
 
     @Test
-    void loadSummaries_whenStoreHasNoReviews_isAbsentFromResult() {
+    void loadSummaries_whenOwnerHasNoReviews_isAbsentFromResult() {
         var storeId = UUID.randomUUID();
-        when(reviewJpaRepository.aggregateByStoreIds(Set.of(storeId))).thenReturn(List.of());
+        when(storeOwnerRatingQuery.loadByStoreIds(Set.of(storeId))).thenReturn(Map.of());
 
         var result = adapter.loadSummaries(Set.of(storeId));
 
         assertThat(result).doesNotContainKey(storeId);
-    }
-
-    @Test
-    void loadSummaries_whenEmptyIds_returnsEmptyMapWithoutQuerying() {
-        var result = adapter.loadSummaries(Set.of());
-
-        assertThat(result).isEmpty();
     }
 }

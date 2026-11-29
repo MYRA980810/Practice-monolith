@@ -8,14 +8,17 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Public shape for {@code GET /api/stores/{storeId}/reviews} ({@code permitAll}).
+ * Public shape for {@code GET /api/sellers/{sellerId}/reviews} and its compatibility alias
+ * {@code GET /api/stores/{storeId}/reviews} (both {@code permitAll}). Reviews belong to the
+ * seller; {@code storeId} is informational and null for orders of a store-less seller.
  * Deliberately omits {@code orderId}: it is not needed for display and, unlike
  * {@code buyerDisplayName}, was never masked for anonymous reviews — leaking it here
  * let anyone read a real orderId off a public review and use it to deanonymize the
  * buyer via {@code GET /api/orders/{id}}. Keep {@code orderId} in the internal
  * {@link ReviewView} (used server-side); cut it only from this outward-facing DTO.
  */
-public record StoreReviewResponse(
+public record SellerReviewResponse(
+        UUID sellerId,
         UUID storeId,
         String buyerDisplayName,
         int descriptionAccuracyRating,
@@ -29,8 +32,9 @@ public record StoreReviewResponse(
         List<ReviewView.ProductRatingInfo> productRatings,
         OffsetDateTime createdAt
 ) {
-    public static StoreReviewResponse from(ReviewView view) {
-        return new StoreReviewResponse(
+    public static SellerReviewResponse from(ReviewView view) {
+        return new SellerReviewResponse(
+                view.sellerId(),
                 view.storeId(),
                 view.buyerDisplayName(),
                 view.descriptionAccuracyRating(),

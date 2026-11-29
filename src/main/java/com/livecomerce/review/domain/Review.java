@@ -10,6 +10,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
@@ -22,7 +23,12 @@ public class Review {
     @Column(name = "order_id")
     private UUID orderId;
 
-    @Column(name = "store_id", nullable = false)
+    /** The seller who sold the reviewed order; the review (and the rating) belongs to them. */
+    @Column(name = "seller_id", nullable = false, updatable = false)
+    private UUID sellerId;
+
+    /** Informational attribution only; null for orders of a store-less seller. */
+    @Column(name = "store_id")
     private UUID storeId;
 
     @Column(name = "buyer_id", nullable = false)
@@ -58,12 +64,13 @@ public class Review {
     @OneToMany(mappedBy = "review", cascade = CascadeType.ALL, fetch = FetchType.LAZY, orphanRemoval = true)
     private List<ProductRating> productRatings = new ArrayList<>();
 
-    public static Review create(UUID orderId, UUID storeId, UUID buyerId,
+    public static Review create(UUID orderId, UUID sellerId, UUID storeId, UUID buyerId,
                                  int descriptionAccuracyRating, int packagingConditionRating,
                                  int deliveryTimelinessRating, int sellerAttentionRating,
                                  String comment, boolean anonymous) {
         var review = new Review();
         review.orderId = orderId;
+        review.sellerId = Objects.requireNonNull(sellerId, "sellerId");
         review.storeId = storeId;
         review.buyerId = buyerId;
         review.descriptionAccuracyRating = descriptionAccuracyRating;

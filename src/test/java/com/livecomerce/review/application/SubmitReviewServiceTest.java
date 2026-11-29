@@ -67,6 +67,7 @@ class SubmitReviewServiceTest {
 
         // 0.30*5 + 0.20*4 + 0.25*3 + 0.25*5 = 1.5 + 0.8 + 0.75 + 1.25 = 4.30
         assertThat(result.getRankingImpactScore()).isEqualByComparingTo(new BigDecimal("4.30"));
+        assertThat(result.getSellerId()).isEqualTo(SELLER_ID);
         assertThat(result.getStoreId()).isEqualTo(STORE_ID);
         assertThat(result.getPhotos()).hasSize(1);
         assertThat(result.getProductRatings()).hasSize(1);
@@ -85,8 +86,27 @@ class SubmitReviewServiceTest {
         var captor = ArgumentCaptor.forClass(ReviewSubmittedEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
         assertThat(captor.getValue().orderId()).isEqualTo(ORDER_ID);
+        assertThat(captor.getValue().sellerId()).isEqualTo(SELLER_ID);
         assertThat(captor.getValue().storeId()).isEqualTo(STORE_ID);
         assertThat(captor.getValue().buyerId()).isEqualTo(BUYER_ID);
+    }
+
+    @Test
+    void submitReview_whenLiveOrderOfStoreLessSeller_attributesReviewToSellerWithoutStore() {
+        var storeLessLiveOrder = new OrderForReview(ORDER_ID, BUYER_ID, null, SELLER_ID, SalesChannel.LIVE, true,
+                List.of(new OrderLineForReview(ORDER_ITEM_ID, PRODUCT_ID)));
+        when(loadOrderForReviewPort.loadForReview(ORDER_ID)).thenReturn(Optional.of(storeLessLiveOrder));
+        when(reviewPersistencePort.existsByOrderId(ORDER_ID)).thenReturn(false);
+        when(reviewPersistencePort.trySave(any())).thenReturn(true);
+
+        var result = service.submitReview(validCommand());
+
+        assertThat(result.getSellerId()).isEqualTo(SELLER_ID);
+        assertThat(result.getStoreId()).isNull();
+        var captor = ArgumentCaptor.forClass(ReviewSubmittedEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().sellerId()).isEqualTo(SELLER_ID);
+        assertThat(captor.getValue().storeId()).isNull();
     }
 
     @Test

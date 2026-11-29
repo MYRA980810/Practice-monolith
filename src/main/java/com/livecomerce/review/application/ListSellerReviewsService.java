@@ -1,7 +1,8 @@
 package com.livecomerce.review.application;
 
-import com.livecomerce.review.application.port.in.ListStoreReviewsUseCase;
+import com.livecomerce.review.application.port.in.ListSellerReviewsUseCase;
 import com.livecomerce.review.application.port.out.LoadBuyerNamesPort;
+import com.livecomerce.review.application.port.out.LoadStoreOwnerPort;
 import com.livecomerce.review.application.port.out.ReviewPersistencePort;
 import com.livecomerce.review.application.query.ReviewView;
 import com.livecomerce.review.domain.Review;
@@ -21,16 +22,17 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class ListStoreReviewsService implements ListStoreReviewsUseCase {
+public class ListSellerReviewsService implements ListSellerReviewsUseCase {
 
     private static final String ANONYMOUS_LABEL = "Comprador verificado";
 
     private final ReviewPersistencePort reviewPersistencePort;
     private final LoadBuyerNamesPort loadBuyerNamesPort;
+    private final LoadStoreOwnerPort loadStoreOwnerPort;
 
     @Override
-    public Page<ReviewView> listByStore(UUID storeId, Pageable pageable) {
-        var page = reviewPersistencePort.findByStoreId(storeId, pageable);
+    public Page<ReviewView> listBySeller(UUID sellerId, Pageable pageable) {
+        var page = reviewPersistencePort.findBySellerId(sellerId, pageable);
 
         Set<UUID> buyerIds = page.getContent().stream()
                 .filter(r -> !r.isAnonymous())
@@ -39,6 +41,13 @@ public class ListStoreReviewsService implements ListStoreReviewsUseCase {
         var names = buyerIds.isEmpty() ? Map.<UUID, String>of() : loadBuyerNamesPort.loadNames(buyerIds);
 
         return page.map(review -> toView(review, names));
+    }
+
+    @Override
+    public Page<ReviewView> listByStore(UUID storeId, Pageable pageable) {
+        return loadStoreOwnerPort.loadOwnerId(storeId)
+                .map(ownerId -> listBySeller(ownerId, pageable))
+                .orElseGet(() -> Page.empty(pageable));
     }
 
     private ReviewView toView(Review review, Map<UUID, String> names) {
@@ -52,6 +61,7 @@ public class ListStoreReviewsService implements ListStoreReviewsUseCase {
                 .toList();
         return new ReviewView(
                 review.getOrderId(),
+                review.getSellerId(),
                 review.getStoreId(),
                 displayName,
                 review.getDescriptionAccuracyRating(),
