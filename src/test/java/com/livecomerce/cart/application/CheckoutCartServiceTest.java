@@ -89,6 +89,25 @@ class CheckoutCartServiceTest {
     }
 
     @Test
+    void checkout_lineWhoseProductBelongsToAnotherStore_isSkippedUnavailable_neverOrderedUnderThisStore() {
+        setUp();
+        var foreign = UUID.randomUUID();
+        var cart = Cart.of(BUYER_ID, STORE_A, List.of(CartItem.of(new CartLineKey(foreign, null), 1)));
+        when(cartStorePort.load(BUYER_ID, STORE_A)).thenReturn(cart);
+        when(loadCartProductInfoPort.loadForCart(any())).thenReturn(Map.of(
+                new CartLineRef(foreign, null), info(foreign, STORE_B, 10, false)));
+
+        var response = sut.checkout(new CheckoutCartCommand(BUYER_ID, List.of(
+                new SelectedItem(STORE_A, foreign, null))));
+
+        var result = response.results().get(0);
+        assertThat(result.succeeded()).isFalse();
+        assertThat(result.skippedLines()).containsExactly(
+                new com.livecomerce.cart.application.port.in.CheckoutCartUseCase.SkippedLine(foreign, null, "UNAVAILABLE"));
+        verify(placeCartOrderPort, never()).placeOrder(any());
+    }
+
+    @Test
     void checkout_multiStore_bestEffort_storeASucceedsRegardlessOfStoreBFailure() {
         setUp();
         var pA = UUID.randomUUID();

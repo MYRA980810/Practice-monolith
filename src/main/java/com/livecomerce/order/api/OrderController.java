@@ -1,7 +1,6 @@
 package com.livecomerce.order.api;
 
 import com.livecomerce.order.application.port.in.*;
-import com.livecomerce.order.domain.OrderItemType;
 import com.livecomerce.shared.UserPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -31,18 +30,13 @@ class OrderController {
             @Valid @RequestBody PlaceOrderItemRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
 
-        // STORE purchase: the seller is resolved from the store owner, never taken from the request.
+        // STORE purchase: store, seller, name, price and currency are resolved server-side from the
+        // catalog and the store owner. Live purchases go through POST /api/lives/{liveId}/buy.
         var order = placeOrderItemUseCase.placeItem(PlaceOrderItemUseCase.PlaceOrderItemCommand.forStore(
                 principal.getUserId(),
-                request.storeId(),
-                request.liveSessionId(),
                 request.productId(),
                 request.variantId(),
-                request.productName(),
-                request.unitPrice(),
-                request.currency(),
-                request.quantity(),
-                OrderItemType.PRODUCT
+                request.quantity()
         ));
         return ResponseEntity.status(HttpStatus.CREATED).body(OrderResponse.from(order));
     }
@@ -95,9 +89,11 @@ class OrderController {
     @PreAuthorize("hasRole('SELLER')")
     ResponseEntity<OrderResponse> ship(
             @PathVariable UUID id,
-            @Valid @RequestBody ShipOrderRequest request) {
+            @Valid @RequestBody ShipOrderRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
 
-        var order = shipOrderUseCase.ship(new ShipOrderUseCase.ShipOrderCommand(id, request.trackingNumber()));
+        var order = shipOrderUseCase.ship(new ShipOrderUseCase.ShipOrderCommand(
+                id, principal.getUserId(), request.trackingNumber()));
         return ResponseEntity.ok(OrderResponse.from(order));
     }
 

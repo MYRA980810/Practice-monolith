@@ -40,20 +40,47 @@ class StoreOwnerAdapterTest {
     }
 
     @Test
-    void findSellerIdByStoreId_returnsTheStoreOwner() {
+    void findSellerIdOfOpenStore_openStore_returnsTheStoreOwner() {
         var ownerId = UUID.randomUUID();
         var store = Store.create(ownerId, "My Store", "my-store", null, null);
         when(loadStorePort.loadById(store.getId())).thenReturn(Optional.of(store));
 
-        assertThat(adapter.findSellerIdByStoreId(store.getId())).contains(ownerId);
+        assertThat(adapter.findSellerIdOfOpenStore(store.getId())).contains(ownerId);
     }
 
     @Test
-    void findSellerIdByStoreId_unknownStore_returnsEmpty() {
+    void findSellerIdOfOpenStore_unknownStore_returnsEmpty() {
         var storeId = UUID.randomUUID();
         when(loadStorePort.loadById(storeId)).thenReturn(Optional.empty());
 
-        assertThat(adapter.findSellerIdByStoreId(storeId)).isEmpty();
+        assertThat(adapter.findSellerIdOfOpenStore(storeId)).isEmpty();
+    }
+
+    @Test
+    void findSellerIdOfOpenStore_deactivatedStore_returnsEmpty() {
+        var store = Store.create(UUID.randomUUID(), "My Store", "my-store", null, null);
+        store.deactivate();
+        when(loadStorePort.loadById(store.getId())).thenReturn(Optional.of(store));
+
+        assertThat(adapter.findSellerIdOfOpenStore(store.getId())).isEmpty();
+    }
+
+    @Test
+    void findSellerIdOfOpenStore_suspendedStore_returnsEmpty() {
+        var store = Store.create(UUID.randomUUID(), "My Store", "my-store", null, null);
+        store.suspend(SuspensionReason.BILLING);
+        when(loadStorePort.loadById(store.getId())).thenReturn(Optional.of(store));
+
+        assertThat(adapter.findSellerIdOfOpenStore(store.getId())).isEmpty();
+    }
+
+    @Test
+    void findSellerIdOfOpenStore_temporarilyClosedStore_returnsEmpty() {
+        var store = Store.create(UUID.randomUUID(), "My Store", "my-store", null, null);
+        store.closeTemporarily();
+        when(loadStorePort.loadById(store.getId())).thenReturn(Optional.of(store));
+
+        assertThat(adapter.findSellerIdOfOpenStore(store.getId())).isEmpty();
     }
 
     @Test

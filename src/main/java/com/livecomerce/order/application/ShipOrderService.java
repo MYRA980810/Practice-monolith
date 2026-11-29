@@ -22,6 +22,11 @@ public class ShipOrderService implements ShipOrderUseCase {
         var order = loadOrderPort.loadById(command.orderId())
                 .orElseThrow(() -> new OrderNotFoundException(command.orderId()));
 
+        // Ownership first, so another seller learns nothing about the order's state.
+        if (!order.getSellerId().equals(command.sellerId())) {
+            throw new OrderNotOwnedBySellerException(command.orderId(), command.sellerId());
+        }
+
         if (order.getStatus() != OrderStatus.PAID) {
             throw new InvalidOrderStateException(command.orderId(), order.getStatus(), "ship");
         }

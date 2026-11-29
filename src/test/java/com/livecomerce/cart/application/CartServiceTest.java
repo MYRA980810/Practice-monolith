@@ -84,6 +84,20 @@ class CartServiceTest {
     }
 
     @Test
+    void addToCart_productOfAnotherStore_rejectedUnavailable_soTheCartStoreCannotBeForged() {
+        setUp();
+        var ref = new CartLineRef(PRODUCT_ID, VARIANT_ID);
+        when(loadCartProductInfoPort.loadForCart(Set.of(ref))).thenReturn(Map.of(ref, info(10, false, true)));
+        var forgedStoreId = UUID.randomUUID();
+
+        var result = sut.addToCart(new AddToCartCommand(BUYER_ID, forgedStoreId, PRODUCT_ID, VARIANT_ID, 1));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.rejectionReason()).isEqualTo("UNAVAILABLE");
+        verify(cartStorePort, never()).addOrIncrement(any(), any(), any(), any(), anyInt());
+    }
+
+    @Test
     void addToCart_liveExclusiveProduct_rejectedWithoutTouchingStorage() {
         setUp();
         var ref = new CartLineRef(PRODUCT_ID, VARIANT_ID);

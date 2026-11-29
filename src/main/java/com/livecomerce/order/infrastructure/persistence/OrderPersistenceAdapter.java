@@ -29,8 +29,8 @@ class OrderPersistenceAdapter implements LoadOrderPort, SaveOrderPort {
     }
 
     @Override
-    public List<Order> loadReadyToShipByLive(UUID storeId, UUID liveId) {
-        return repository.findReadyToShipByLive(storeId, liveId, OrderStatus.PAID);
+    public List<Order> loadReadyToShipByLive(UUID sellerId, UUID liveId) {
+        return repository.findReadyToShipByLive(sellerId, liveId, OrderStatus.PAID);
     }
 
     @Override

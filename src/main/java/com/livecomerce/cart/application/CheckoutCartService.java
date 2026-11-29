@@ -133,7 +133,9 @@ public class CheckoutCartService implements CheckoutCartUseCase {
 
             var ref = new CartLineRef(productId, variantId);
             var info = infoByRef.get(ref);
-            if (info == null) {
+            // A line whose product belongs to another store is never ordered under this store's
+            // seller (the selected store id comes from the client).
+            if (info == null || !info.storeId().equals(storeId)) {
                 skipped.add(new SkippedLine(productId, variantId, REASON_UNAVAILABLE));
                 continue;
             }

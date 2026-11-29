@@ -13,7 +13,7 @@ import java.util.UUID;
 
 /**
  * Store ↔ owner resolution for the {@code live} module (both directions) and the
- * {@code order} module (store → seller of a STORE order).
+ * {@code order} module (store → seller of a STORE order, only while the store is open for sales).
  */
 @Component
 @RequiredArgsConstructor
@@ -27,8 +27,10 @@ class StoreOwnerAdapter implements LoadStoreOwnerPort, LoadSellerStoreIdPort, Lo
     }
 
     @Override
-    public Optional<UUID> findSellerIdByStoreId(UUID storeId) {
-        return loadStorePort.loadById(storeId).map(Store::getUserId);
+    public Optional<UUID> findSellerIdOfOpenStore(UUID storeId) {
+        return loadStorePort.loadById(storeId)
+                .filter(Store::isOpenForSales)
+                .map(Store::getUserId);
     }
 
     @Override

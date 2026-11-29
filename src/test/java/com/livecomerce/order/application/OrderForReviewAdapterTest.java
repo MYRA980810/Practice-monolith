@@ -45,7 +45,7 @@ class OrderForReviewAdapterTest {
 
     @Test
     void loadForReview_storeOrder_carriesTheStoreOwnerAndStoreChannel() {
-        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, null, "MXN");
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN");
         when(loadOrderPort.loadById(order.getId())).thenReturn(Optional.of(order));
 
         var result = adapter.loadForReview(order.getId()).orElseThrow();

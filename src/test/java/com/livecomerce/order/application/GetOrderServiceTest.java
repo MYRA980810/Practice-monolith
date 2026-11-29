@@ -2,7 +2,6 @@ package com.livecomerce.order.application;
 
 import com.livecomerce.order.application.port.out.LoadLiveProductImagePort;
 import com.livecomerce.order.application.port.out.LoadOrderPort;
-import com.livecomerce.order.application.port.out.LoadStoreIdPort;
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderItemType;
 import org.junit.jupiter.api.Test;
@@ -31,7 +30,6 @@ class GetOrderServiceTest {
 
     @Mock LoadOrderPort loadOrderPort;
     @Mock LoadLiveProductImagePort loadLiveProductImagePort;
-    @Mock LoadStoreIdPort loadStoreIdPort;
 
     @InjectMocks GetOrderService service;
 
@@ -57,10 +55,9 @@ class GetOrderServiceTest {
     }
 
     @Test
-    void getById_asOwningSeller_returnsOrder() {
+    void getById_asTheOrdersSeller_returnsOrder() {
         var order = buildOrderWithItem(UUID.randomUUID());
         when(loadOrderPort.loadById(order.getId())).thenReturn(Optional.of(order));
-        when(loadStoreIdPort.findStoreIdByUserId(SELLER_ID)).thenReturn(Optional.of(STORE_ID));
 
         var result = service.getById(order.getId(), SELLER_ID);
 
@@ -68,33 +65,49 @@ class GetOrderServiceTest {
     }
 
     @Test
+    void getById_asStoreLessSellerOfALiveOrder_returnsOrder() {
+        var order = Order.openForLive(BUYER_ID, SELLER_ID, LIVE_ID, null, "MXN");
+        when(loadOrderPort.loadById(order.getId())).thenReturn(Optional.of(order));
+
+        assertThat(service.getById(order.getId(), SELLER_ID)).isEqualTo(order);
+    }
+
+    @Test
     void getById_asUnrelatedUser_throwsAccessDenied() {
         var order = buildOrderWithItem(UUID.randomUUID());
         var strangerId = UUID.randomUUID();
         when(loadOrderPort.loadById(order.getId())).thenReturn(Optional.of(order));
-        when(loadStoreIdPort.findStoreIdByUserId(strangerId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.getById(order.getId(), strangerId))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
-    void getById_asSellerOfDifferentStore_throwsAccessDenied() {
-        var order = buildOrderWithItem(UUID.randomUUID());
+    void getById_asAnotherSeller_throwsAccessDenied_evenIfTheOrderCarriesTheirStore() {
+        // Ownership is the order's seller_id, never store_id: a live order keeps the live
+        // seller's store as legacy attribution, which must not grant access to anyone else.
         var otherSellerId = UUID.randomUUID();
+        var order = Order.openForLive(BUYER_ID, SELLER_ID, LIVE_ID, STORE_ID, "MXN");
         when(loadOrderPort.loadById(order.getId())).thenReturn(Optional.of(order));
-        when(loadStoreIdPort.findStoreIdByUserId(otherSellerId)).thenReturn(Optional.of(UUID.randomUUID()));
 
         assertThatThrownBy(() -> service.getById(order.getId(), otherSellerId))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
+    void getById_unknownOrder_throwsNotFound() {
+        var orderId = UUID.randomUUID();
+        when(loadOrderPort.loadById(orderId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getById(orderId, SELLER_ID))
+                .isInstanceOf(OrderNotFoundException.class);
+    }
+
+    @Test
     void getReadyToShipByLive_returnsOrdersWithBatchedImageLookup() {
         var productId = UUID.randomUUID();
         var order = buildOrderWithItem(productId);
-        when(loadStoreIdPort.findStoreIdByUserId(SELLER_ID)).thenReturn(Optional.of(STORE_ID));
-        when(loadOrderPort.loadReadyToShipByLive(STORE_ID, LIVE_ID)).thenReturn(List.of(order));
+        when(loadOrderPort.loadReadyToShipByLive(SELLER_ID, LIVE_ID)).thenReturn(List.of(order));
         when(loadLiveProductImagePort.findImageUrls(LIVE_ID, Set.of(productId)))
                 .thenReturn(Map.of(productId, "https://cdn.test/img.jpg"));
 
@@ -107,8 +120,7 @@ class GetOrderServiceTest {
 
     @Test
     void getReadyToShipByLive_noOrders_skipsImageLookup() {
-        when(loadStoreIdPort.findStoreIdByUserId(SELLER_ID)).thenReturn(Optional.of(STORE_ID));
-        when(loadOrderPort.loadReadyToShipByLive(STORE_ID, LIVE_ID)).thenReturn(List.of());
+        when(loadOrderPort.loadReadyToShipByLive(SELLER_ID, LIVE_ID)).thenReturn(List.of());
 
         var result = service.getReadyToShipByLive(SELLER_ID, LIVE_ID);
 
@@ -122,8 +134,7 @@ class GetOrderServiceTest {
         var productId = UUID.randomUUID();
         var order1 = buildOrderWithItem(productId);
         var order2 = buildOrderWithItem(productId);
-        when(loadStoreIdPort.findStoreIdByUserId(SELLER_ID)).thenReturn(Optional.of(STORE_ID));
-        when(loadOrderPort.loadReadyToShipByLive(STORE_ID, LIVE_ID)).thenReturn(List.of(order1, order2));
+        when(loadOrderPort.loadReadyToShipByLive(SELLER_ID, LIVE_ID)).thenReturn(List.of(order1, order2));
         when(loadLiveProductImagePort.findImageUrls(LIVE_ID, Set.of(productId)))
                 .thenReturn(Map.of(productId, "https://cdn.test/img.jpg"));
 
@@ -133,11 +144,23 @@ class GetOrderServiceTest {
     }
 
     @Test
-    void getReadyToShipByLive_sellerWithoutStore_throwsStoreNotFound() {
-        when(loadStoreIdPort.findStoreIdByUserId(SELLER_ID)).thenReturn(Optional.empty());
+    void getReadyToShipByLive_storeLessSeller_seesTheirLiveOrders() {
+        var order = Order.openForLive(BUYER_ID, SELLER_ID, LIVE_ID, null, "MXN");
+        when(loadOrderPort.loadReadyToShipByLive(SELLER_ID, LIVE_ID)).thenReturn(List.of(order));
+        when(loadLiveProductImagePort.findImageUrls(org.mockito.ArgumentMatchers.eq(LIVE_ID), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(Map.of());
 
-        assertThatThrownBy(() -> service.getReadyToShipByLive(SELLER_ID, LIVE_ID))
-                .isInstanceOf(StoreNotFoundException.class);
-        verify(loadOrderPort, never()).loadReadyToShipByLive(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        var result = service.getReadyToShipByLive(SELLER_ID, LIVE_ID);
+
+        assertThat(result.orders()).containsExactly(order);
+    }
+
+    @Test
+    void getReadyToShipByLive_isScopedToTheAuthenticatedSeller() {
+        var otherSellerId = UUID.randomUUID();
+        when(loadOrderPort.loadReadyToShipByLive(otherSellerId, LIVE_ID)).thenReturn(List.of());
+
+        assertThat(service.getReadyToShipByLive(otherSellerId, LIVE_ID).orders()).isEmpty();
+        verify(loadOrderPort).loadReadyToShipByLive(otherSellerId, LIVE_ID);
     }
 }

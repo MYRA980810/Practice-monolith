@@ -38,7 +38,7 @@ class ConfirmItemPaymentServiceTest {
     private static final UUID ORDER_ID = UUID.randomUUID();
 
     private Order buildOrderWithReservedItem() {
-        var order = Order.openForStore(BUYER_ID, UUID.randomUUID(), STORE_ID, null, "MXN");
+        var order = Order.openForStore(BUYER_ID, UUID.randomUUID(), STORE_ID, "MXN");
         order.addItem(UUID.randomUUID(), UUID.randomUUID(), "Playera", new BigDecimal("199"), "MXN", 2, 10, OrderItemType.PRODUCT);
         return order;
     }

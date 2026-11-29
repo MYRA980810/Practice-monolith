@@ -47,7 +47,7 @@ class PlaceCartOrderAdapterTest {
         var command = new PlaceCartOrderCommand(BUYER_ID, STORE_ID, "MXN", List.of(
                 new CartOrderLine(PRODUCT_ID, VARIANT_ID, "Playera", new BigDecimal("100.00"), 2)
         ));
-        var order = Order.openForStore(BUYER_ID, UUID.randomUUID(), STORE_ID, null, "MXN");
+        var order = Order.openForStore(BUYER_ID, UUID.randomUUID(), STORE_ID, "MXN");
         order.addItem(PRODUCT_ID, VARIANT_ID, "Playera", new BigDecimal("100.00"), "MXN", 2, 10, OrderItemType.PRODUCT);
         when(placeCartOrderUseCase.placeOrder(any())).thenReturn(order);
 
@@ -66,7 +66,7 @@ class PlaceCartOrderAdapterTest {
         var command = new PlaceCartOrderCommand(BUYER_ID, STORE_ID, "MXN", List.of(
                 new CartOrderLine(PRODUCT_ID, VARIANT_ID, "Playera", new BigDecimal("100.00"), 2)
         ));
-        var order = Order.openForStore(BUYER_ID, UUID.randomUUID(), STORE_ID, null, "MXN");
+        var order = Order.openForStore(BUYER_ID, UUID.randomUUID(), STORE_ID, "MXN");
         order.addItem(PRODUCT_ID, VARIANT_ID, "Playera", new BigDecimal("100.00"), "MXN", 2, 10, OrderItemType.PRODUCT);
         when(placeCartOrderUseCase.placeOrder(any())).thenReturn(order);
 

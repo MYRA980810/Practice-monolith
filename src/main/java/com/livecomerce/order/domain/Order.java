@@ -93,16 +93,15 @@ public class Order implements Persistable<UUID> {
     }
 
     /**
-     * Opens an order bought from a store.
+     * Opens an order bought from a store. A STORE order never belongs to a live: live purchases
+     * are LIVE orders ({@link #openForLive}).
      *
-     * @param sellerId      the store owner (required)
-     * @param storeId       the store (required)
-     * @param liveSessionId only non-null on the legacy {@code POST /api/orders/items} path
+     * @param sellerId the store owner (required)
+     * @param storeId  the store (required)
      */
-    public static Order openForStore(UUID buyerId, UUID sellerId, UUID storeId, UUID liveSessionId,
-                                     String currency) {
+    public static Order openForStore(UUID buyerId, UUID sellerId, UUID storeId, String currency) {
         Objects.requireNonNull(storeId, "storeId is required for a STORE order");
-        return open(buyerId, sellerId, SalesChannel.STORE, storeId, liveSessionId, currency);
+        return open(buyerId, sellerId, SalesChannel.STORE, storeId, null, currency);
     }
 
     private static Order open(UUID buyerId, UUID sellerId, SalesChannel salesChannel, UUID storeId,
