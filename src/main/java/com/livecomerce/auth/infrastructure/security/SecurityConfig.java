@@ -81,12 +81,11 @@ class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/auth/**", "/actuator/health", "/error").permitAll()
                         .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/stores", "/api/stores/plans", "/api/stores/address-types",
+                        .requestMatchers(HttpMethod.GET, "/api/stores", "/api/stores/address-types",
                                 "/api/stores/{slug}", "/api/stores/ranking", "/api/stores/{storeId}/reviews",
                                 "/api/stores/{storeId}/followers/count", "/api/stores/{storeId}/following").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/products", "/api/products/browse", "/api/products/{id}", "/api/products/{id}/reviews").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/categories").permitAll()
-                        .requestMatchers("/api/billing/webhook/**").permitAll()
                         .requestMatchers("/api/payment/webhook").permitAll()
                         .requestMatchers("/api/webhooks/agora/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/lives/*/heartbeat").permitAll()

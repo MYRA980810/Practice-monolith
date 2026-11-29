@@ -3,7 +3,6 @@ package com.livecomerce.auth.infrastructure.security;
 import com.livecomerce.store.LoadStoreRatingPort;
 import com.livecomerce.store.StoreCategoryPort;
 import com.livecomerce.store.api.StoreController;
-import com.livecomerce.store.application.port.in.ChangePlanUseCase;
 import com.livecomerce.store.application.port.in.CloseStoreTemporarilyUseCase;
 import com.livecomerce.store.application.port.in.CreateStoreUseCase;
 import com.livecomerce.store.application.port.in.DeactivateStoreUseCase;
@@ -81,7 +80,6 @@ class StoreFollowerPermitAllTest {
     @MockitoBean CreateStoreUseCase createStoreUseCase;
     @MockitoBean GetStoreUseCase getStoreUseCase;
     @MockitoBean UpdateStoreUseCase updateStoreUseCase;
-    @MockitoBean ChangePlanUseCase changePlanUseCase;
     @MockitoBean DeactivateStoreUseCase deactivateStoreUseCase;
     @MockitoBean ReactivateStoreUseCase reactivateStoreUseCase;
     @MockitoBean CloseStoreTemporarilyUseCase closeStoreTemporarilyUseCase;

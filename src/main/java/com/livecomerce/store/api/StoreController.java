@@ -3,7 +3,6 @@ package com.livecomerce.store.api;
 import com.livecomerce.shared.UserPrincipal;
 import com.livecomerce.store.LoadStoreRatingPort;
 import com.livecomerce.store.StoreCategoryPort;
-import com.livecomerce.store.application.port.in.ChangePlanUseCase;
 import com.livecomerce.store.application.port.in.CloseStoreTemporarilyUseCase;
 import com.livecomerce.store.application.port.in.CreateStoreUseCase;
 import com.livecomerce.store.application.port.in.DeactivateStoreUseCase;
@@ -20,7 +19,6 @@ import com.livecomerce.store.application.port.out.LoadStoreLiveStatusPort;
 import com.livecomerce.store.application.port.out.LoadStoreRankPort;
 import com.livecomerce.store.domain.AddressType;
 import com.livecomerce.store.domain.Store;
-import com.livecomerce.shared.Plan;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -59,7 +57,6 @@ public class StoreController {
     private final CreateStoreUseCase createStoreUseCase;
     private final GetStoreUseCase getStoreUseCase;
     private final UpdateStoreUseCase updateStoreUseCase;
-    private final ChangePlanUseCase changePlanUseCase;
     private final DeactivateStoreUseCase deactivateStoreUseCase;
     private final ReactivateStoreUseCase reactivateStoreUseCase;
     private final CloseStoreTemporarilyUseCase closeStoreTemporarilyUseCase;
@@ -149,14 +146,6 @@ public class StoreController {
         return ResponseEntity.ok(toStoreResponse(store));
     }
 
-    @GetMapping("/plans")
-    ResponseEntity<List<PlanResponse>> getPlans() {
-        var plans = Arrays.stream(Plan.values())
-                .map(PlanResponse::from)
-                .toList();
-        return ResponseEntity.ok(plans);
-    }
-
     @GetMapping("/address-types")
     ResponseEntity<List<AddressTypeResponse>> getAddressTypes() {
         var types = Arrays.stream(AddressType.values())
@@ -192,19 +181,6 @@ public class StoreController {
     ResponseEntity<Void> reopenMyStore(@AuthenticationPrincipal UserPrincipal principal) {
         reopenStoreUseCase.reopen(principal.getUserId());
         return ResponseEntity.noContent().build();
-    }
-
-    @PutMapping("/me/plan")
-    @PreAuthorize("hasRole('SELLER')")
-    ResponseEntity<StoreResponse> changeMyPlan(
-            @Valid @RequestBody ChangePlanRequest request,
-            @AuthenticationPrincipal UserPrincipal principal) {
-
-        var store = changePlanUseCase.change(new ChangePlanUseCase.ChangePlanCommand(
-                principal.getUserId(),
-                request.plan()
-        ));
-        return ResponseEntity.ok(toStoreResponse(store));
     }
 
     @PostMapping("/{storeId}/follow")

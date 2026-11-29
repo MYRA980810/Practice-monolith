@@ -31,6 +31,11 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Seller analytics. Sales, channel and product metrics are scoped by the caller's seller id
+ * ({@code orders.seller_id}), so they work for sellers without a store; stock metrics are about
+ * the store catalog and still need the seller's store.
+ */
 @RestController
 @RequestMapping("/api/analytics")
 @RequiredArgsConstructor
@@ -52,9 +57,9 @@ class AnalyticsController {
             @RequestParam OffsetDateTime from,
             @RequestParam OffsetDateTime to) {
 
-        var storeId = getStoreUseCase.getStoreIdByUserId(principal.getUserId());
+        var sellerId = principal.getUserId();
         var summary = getSalesMetricsUseCase.getSummary(
-                new GetSalesMetricsUseCase.SalesQuery(storeId, from, to));
+                new GetSalesMetricsUseCase.SalesQuery(sellerId, from, to));
         return ResponseEntity.ok(summary);
     }
 
@@ -66,9 +71,9 @@ class AnalyticsController {
             @RequestParam OffsetDateTime from,
             @RequestParam OffsetDateTime to) {
 
-        var storeId = getStoreUseCase.getStoreIdByUserId(principal.getUserId());
+        var sellerId = principal.getUserId();
         var revenue = getSalesMetricsUseCase.getRevenueByPeriod(
-                new GetSalesMetricsUseCase.RevenueQuery(storeId, period, from, to));
+                new GetSalesMetricsUseCase.RevenueQuery(sellerId, period, from, to));
         return ResponseEntity.ok(revenue);
     }
 
@@ -79,9 +84,9 @@ class AnalyticsController {
             @RequestParam OffsetDateTime from,
             @RequestParam OffsetDateTime to) {
 
-        var storeId = getStoreUseCase.getStoreIdByUserId(principal.getUserId());
+        var sellerId = principal.getUserId();
         var breakdown = getSalesMetricsUseCase.getPaymentMethodBreakdown(
-                new GetSalesMetricsUseCase.SalesQuery(storeId, from, to));
+                new GetSalesMetricsUseCase.SalesQuery(sellerId, from, to));
         return ResponseEntity.ok(breakdown);
     }
 
@@ -92,9 +97,9 @@ class AnalyticsController {
             @RequestParam OffsetDateTime from,
             @RequestParam OffsetDateTime to) {
 
-        var storeId = getStoreUseCase.getStoreIdByUserId(principal.getUserId());
+        var sellerId = principal.getUserId();
         var commission = getSalesMetricsUseCase.getCommission(
-                new GetSalesMetricsUseCase.SalesQuery(storeId, from, to));
+                new GetSalesMetricsUseCase.SalesQuery(sellerId, from, to));
         return ResponseEntity.ok(commission);
     }
 
@@ -107,8 +112,8 @@ class AnalyticsController {
             @RequestParam OffsetDateTime from,
             @RequestParam OffsetDateTime to) {
 
-        var storeId = getStoreUseCase.getStoreIdByUserId(principal.getUserId());
-        var comparison = getChannelMetricsUseCase.getChannelComparison(storeId, from, to);
+        var sellerId = principal.getUserId();
+        var comparison = getChannelMetricsUseCase.getChannelComparison(sellerId, from, to);
         return ResponseEntity.ok(comparison);
     }
 
@@ -119,8 +124,8 @@ class AnalyticsController {
             @RequestParam OffsetDateTime from,
             @RequestParam OffsetDateTime to) {
 
-        var storeId = getStoreUseCase.getStoreIdByUserId(principal.getUserId());
-        var performances = getChannelMetricsUseCase.getLivePerformances(storeId, from, to);
+        var sellerId = principal.getUserId();
+        var performances = getChannelMetricsUseCase.getLivePerformances(sellerId, from, to);
         return ResponseEntity.ok(performances);
     }
 
@@ -136,10 +141,10 @@ class AnalyticsController {
             @RequestParam OffsetDateTime from,
             @RequestParam OffsetDateTime to) {
 
-        var storeId = getStoreUseCase.getStoreIdByUserId(principal.getUserId());
+        var sellerId = principal.getUserId();
         var topProducts = getProductRotationUseCase.getTopProducts(
                 new GetProductRotationUseCase.TopProductsQuery(
-                        storeId, metric, categoryId, limit, from, to));
+                        sellerId, metric, categoryId, limit, from, to));
         return ResponseEntity.ok(topProducts);
     }
 

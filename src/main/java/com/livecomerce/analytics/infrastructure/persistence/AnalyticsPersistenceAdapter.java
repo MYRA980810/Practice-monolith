@@ -42,8 +42,10 @@ class AnalyticsPersistenceAdapter implements LoadSalesMetricsPort, LoadChannelMe
     // --- Sales ---
 
     @Override
-    public SalesSummary loadSummary(UUID storeId, OffsetDateTime from, OffsetDateTime to) {
-        Object[] row = salesMetricsRepository.findSalesSummary(storeId, from, to);
+    public SalesSummary loadSummary(UUID sellerId, OffsetDateTime from, OffsetDateTime to) {
+        // An aggregate without GROUP BY always returns exactly one row. A bare Object[] return type
+        // would make Spring Data wrap that row in another array.
+        Object[] row = salesMetricsRepository.findSalesSummary(sellerId, from, to).get(0);
 
         var totalRevenue = toBigDecimal(row[0]);
         long totalOrders = toLong(row[1]);
@@ -58,8 +60,8 @@ class AnalyticsPersistenceAdapter implements LoadSalesMetricsPort, LoadChannelMe
                 ? (double) cancelledOrders / totalOrders
                 : 0.0;
 
-        long totalItems = salesMetricsRepository.countTotalItems(storeId, from, to);
-        long paidItems = salesMetricsRepository.countPaidItems(storeId, from, to);
+        long totalItems = salesMetricsRepository.countTotalItems(sellerId, from, to);
+        long paidItems = salesMetricsRepository.countPaidItems(sellerId, from, to);
 
         double conversionRate = totalItems > 0
                 ? (double) paidItems / totalItems
@@ -70,12 +72,12 @@ class AnalyticsPersistenceAdapter implements LoadSalesMetricsPort, LoadChannelMe
     }
 
     @Override
-    public List<RevenueByPeriod> loadRevenueByPeriod(UUID storeId, Period period,
+    public List<RevenueByPeriod> loadRevenueByPeriod(UUID sellerId, Period period,
                                                       OffsetDateTime from, OffsetDateTime to) {
         String periodStr = period.name().toLowerCase().replace("ly", "");
         if ("dai".equals(periodStr)) periodStr = "day";
 
-        List<Object[]> rows = salesMetricsRepository.findRevenueByPeriod(storeId, periodStr, from, to);
+        List<Object[]> rows = salesMetricsRepository.findRevenueByPeriod(sellerId, periodStr, from, to);
 
         return rows.stream()
                 .map(row -> new RevenueByPeriod(
@@ -87,10 +89,10 @@ class AnalyticsPersistenceAdapter implements LoadSalesMetricsPort, LoadChannelMe
     }
 
     @Override
-    public List<PaymentMethodBreakdown> loadPaymentMethodBreakdown(UUID storeId,
+    public List<PaymentMethodBreakdown> loadPaymentMethodBreakdown(UUID sellerId,
                                                                      OffsetDateTime from,
                                                                      OffsetDateTime to) {
-        return salesMetricsRepository.findPaymentMethodBreakdown(storeId, from, to).stream()
+        return salesMetricsRepository.findPaymentMethodBreakdown(sellerId, from, to).stream()
                 .map(row -> new PaymentMethodBreakdown(
                         (String) row[0],
                         toLong(row[1]),
@@ -100,16 +102,16 @@ class AnalyticsPersistenceAdapter implements LoadSalesMetricsPort, LoadChannelMe
     }
 
     @Override
-    public BigDecimal loadCommission(UUID storeId, OffsetDateTime from, OffsetDateTime to) {
-        Object result = salesMetricsRepository.findCommission(storeId, from, to);
+    public BigDecimal loadCommission(UUID sellerId, OffsetDateTime from, OffsetDateTime to) {
+        Object result = salesMetricsRepository.findCommission(sellerId, from, to);
         return result != null ? toBigDecimal(result) : BigDecimal.ZERO;
     }
 
     // --- Channels ---
 
     @Override
-    public ChannelComparison loadChannelComparison(UUID storeId, OffsetDateTime from, OffsetDateTime to) {
-        Object[] row = channelMetricsRepository.findChannelComparison(storeId, from, to);
+    public ChannelComparison loadChannelComparison(UUID sellerId, OffsetDateTime from, OffsetDateTime to) {
+        Object[] row = channelMetricsRepository.findChannelComparison(sellerId, from, to).get(0);
 
         var storeRevenue = toBigDecimal(row[0]);
         long storeOrders = toLong(row[1]);
@@ -128,8 +130,8 @@ class AnalyticsPersistenceAdapter implements LoadSalesMetricsPort, LoadChannelMe
     }
 
     @Override
-    public List<LivePerformance> loadLivePerformances(UUID storeId, OffsetDateTime from, OffsetDateTime to) {
-        return channelMetricsRepository.findLivePerformances(storeId, from, to).stream()
+    public List<LivePerformance> loadLivePerformances(UUID sellerId, OffsetDateTime from, OffsetDateTime to) {
+        return channelMetricsRepository.findLivePerformances(sellerId, from, to).stream()
                 .map(row -> {
                     var liveId = (UUID) row[0];
                     var title = (String) row[1];
@@ -152,11 +154,11 @@ class AnalyticsPersistenceAdapter implements LoadSalesMetricsPort, LoadChannelMe
     // --- Products ---
 
     @Override
-    public List<TopProduct> loadTopProducts(UUID storeId, String metric, UUID categoryId,
+    public List<TopProduct> loadTopProducts(UUID sellerId, String metric, UUID categoryId,
                                              int limit, OffsetDateTime from, OffsetDateTime to) {
         List<Object[]> rows = "UNITS".equalsIgnoreCase(metric)
-                ? productMetricsRepository.findTopByUnits(storeId, categoryId, limit, from, to)
-                : productMetricsRepository.findTopByRevenue(storeId, categoryId, limit, from, to);
+                ? productMetricsRepository.findTopByUnits(sellerId, categoryId, limit, from, to)
+                : productMetricsRepository.findTopByRevenue(sellerId, categoryId, limit, from, to);
 
         return rows.stream()
                 .map(row -> new TopProduct(

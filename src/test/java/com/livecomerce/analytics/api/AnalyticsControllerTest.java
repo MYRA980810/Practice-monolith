@@ -9,6 +9,7 @@ import com.livecomerce.analytics.application.port.in.GetLiveSummaryUseCase.LiveS
 import com.livecomerce.analytics.application.port.in.GetProductRotationUseCase;
 import com.livecomerce.analytics.application.port.in.GetSalesMetricsUseCase;
 import com.livecomerce.analytics.domain.LiveSummary;
+import com.livecomerce.analytics.domain.SalesSummary;
 import com.livecomerce.shared.UserPrincipal;
 import com.livecomerce.store.application.port.in.GetStoreUseCase;
 import org.junit.jupiter.api.AfterEach;
@@ -37,9 +38,12 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SuppressWarnings("null")
@@ -104,6 +108,77 @@ class AnalyticsControllerTest {
         summary.addOrder(orderIdHolder, BUYER_ID, "Product A, Product B", new BigDecimal("150.00"));
         summary.finalizeTotals(new BigDecimal("150.00"), 1, "MXN", 15, 50L);
         return summary;
+    }
+
+    // --- seller-scoped metrics: by the caller's seller id, no store needed ---
+
+    private static final String FROM = "2026-11-01T00:00:00Z";
+    private static final String TO   = "2026-12-01T00:00:00Z";
+
+    private static GetSalesMetricsUseCase.SalesQuery sellerQuery() {
+        return new GetSalesMetricsUseCase.SalesQuery(SELLER_ID, OffsetDateTime.parse(FROM), OffsetDateTime.parse(TO));
+    }
+
+    @Test
+    void getCommission_usesTheCallersSellerIdWithoutResolvingAStore() throws Exception {
+        when(getSalesMetricsUseCase.getCommission(sellerQuery())).thenReturn(new BigDecimal("9.50"));
+
+        mvc.perform(get("/api/analytics/sales/commission").param("from", FROM).param("to", TO))
+                .andExpect(status().isOk())
+                .andExpect(content().string("9.50"));
+
+        verify(getStoreUseCase, never()).getStoreIdByUserId(any());
+    }
+
+    @Test
+    void getSalesSummary_usesTheCallersSellerId() throws Exception {
+        when(getSalesMetricsUseCase.getSummary(sellerQuery()))
+                .thenReturn(new SalesSummary(new BigDecimal("50.00"), 1, 1, 0,
+                        new BigDecimal("50.00"), 0.0, 1.0));
+
+        mvc.perform(get("/api/analytics/sales/summary").param("from", FROM).param("to", TO))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalRevenue").value(50.00));
+
+        verify(getStoreUseCase, never()).getStoreIdByUserId(any());
+    }
+
+    @Test
+    void getChannelComparison_usesTheCallersSellerId() throws Exception {
+        mvc.perform(get("/api/analytics/channels/comparison").param("from", FROM).param("to", TO))
+                .andExpect(status().isOk());
+
+        verify(getChannelMetricsUseCase).getChannelComparison(
+                SELLER_ID, OffsetDateTime.parse(FROM), OffsetDateTime.parse(TO));
+        verify(getStoreUseCase, never()).getStoreIdByUserId(any());
+    }
+
+    @Test
+    void getLivePerformances_usesTheCallersSellerId() throws Exception {
+        mvc.perform(get("/api/analytics/channels/lives").param("from", FROM).param("to", TO))
+                .andExpect(status().isOk());
+
+        verify(getChannelMetricsUseCase).getLivePerformances(
+                SELLER_ID, OffsetDateTime.parse(FROM), OffsetDateTime.parse(TO));
+        verify(getStoreUseCase, never()).getStoreIdByUserId(any());
+    }
+
+    @Test
+    void getTopProducts_usesTheCallersSellerId() throws Exception {
+        mvc.perform(get("/api/analytics/products/top").param("from", FROM).param("to", TO))
+                .andExpect(status().isOk());
+
+        verify(getProductRotationUseCase).getTopProducts(new GetProductRotationUseCase.TopProductsQuery(
+                SELLER_ID, "REVENUE", null, 10, OffsetDateTime.parse(FROM), OffsetDateTime.parse(TO)));
+        verify(getStoreUseCase, never()).getStoreIdByUserId(any());
+    }
+
+    @Test
+    void getStockAlerts_staysScopedToTheSellersStoreCatalog() throws Exception {
+        mvc.perform(get("/api/analytics/stock/alerts"))
+                .andExpect(status().isOk());
+
+        verify(getDeadStockUseCase).getStockAlerts(STORE_ID);
     }
 
     // --- GET /api/analytics/lives/{liveId}/summary ---

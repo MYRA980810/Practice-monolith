@@ -10,6 +10,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+/** Sales metrics of one seller ({@code orders.seller_id}), whether or not it has a store. */
 public interface GetSalesMetricsUseCase {
 
     SalesSummary getSummary(SalesQuery query);
@@ -20,7 +21,7 @@ public interface GetSalesMetricsUseCase {
 
     BigDecimal getCommission(SalesQuery query);
 
-    record SalesQuery(UUID storeId, OffsetDateTime from, OffsetDateTime to) {}
+    record SalesQuery(UUID sellerId, OffsetDateTime from, OffsetDateTime to) {}
 
-    record RevenueQuery(UUID storeId, Period period, OffsetDateTime from, OffsetDateTime to) {}
+    record RevenueQuery(UUID sellerId, Period period, OffsetDateTime from, OffsetDateTime to) {}
 }

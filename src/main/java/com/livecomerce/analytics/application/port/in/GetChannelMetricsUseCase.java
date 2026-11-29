@@ -9,7 +9,7 @@ import java.util.UUID;
 
 public interface GetChannelMetricsUseCase {
 
-    ChannelComparison getChannelComparison(UUID storeId, OffsetDateTime from, OffsetDateTime to);
+    ChannelComparison getChannelComparison(UUID sellerId, OffsetDateTime from, OffsetDateTime to);
 
-    List<LivePerformance> getLivePerformances(UUID storeId, OffsetDateTime from, OffsetDateTime to);
+    List<LivePerformance> getLivePerformances(UUID sellerId, OffsetDateTime from, OffsetDateTime to);
 }

@@ -31,30 +31,30 @@ interface SalesMetricsRepository extends JpaRepository<OrderSalesEntity, UUID> {
                    COUNT(DISTINCT CASE WHEN o.status = 'CANCELLED' THEN o.id END) AS cancelled_orders
             FROM orders o
             JOIN order_items oi ON oi.order_id = o.id AND oi.status = 'PAID'
-            WHERE o.store_id = :storeId
+            WHERE o.seller_id = :sellerId
               AND o.created_at >= :from AND o.created_at < :to
             """, nativeQuery = true)
-    Object[] findSalesSummary(@Param("storeId") UUID storeId,
+    List<Object[]> findSalesSummary(@Param("sellerId") UUID sellerId,
                               @Param("from") OffsetDateTime from,
                               @Param("to") OffsetDateTime to);
 
     @Query(value = """
             SELECT COUNT(*) FROM order_items oi
             JOIN orders o ON o.id = oi.order_id
-            WHERE o.store_id = :storeId
+            WHERE o.seller_id = :sellerId
               AND o.created_at >= :from AND o.created_at < :to
             """, nativeQuery = true)
-    long countTotalItems(@Param("storeId") UUID storeId,
+    long countTotalItems(@Param("sellerId") UUID sellerId,
                          @Param("from") OffsetDateTime from,
                          @Param("to") OffsetDateTime to);
 
     @Query(value = """
             SELECT COUNT(*) FROM order_items oi
             JOIN orders o ON o.id = oi.order_id
-            WHERE o.store_id = :storeId AND oi.status = 'PAID'
+            WHERE o.seller_id = :sellerId AND oi.status = 'PAID'
               AND o.created_at >= :from AND o.created_at < :to
             """, nativeQuery = true)
-    long countPaidItems(@Param("storeId") UUID storeId,
+    long countPaidItems(@Param("sellerId") UUID sellerId,
                         @Param("from") OffsetDateTime from,
                         @Param("to") OffsetDateTime to);
 
@@ -64,12 +64,12 @@ interface SalesMetricsRepository extends JpaRepository<OrderSalesEntity, UUID> {
                    COUNT(DISTINCT o.id) AS order_count
             FROM order_items oi
             JOIN orders o ON o.id = oi.order_id
-            WHERE o.store_id = :storeId AND oi.status = 'PAID'
+            WHERE o.seller_id = :sellerId AND oi.status = 'PAID'
               AND oi.paid_at >= :from AND oi.paid_at < :to
             GROUP BY period_bucket
             ORDER BY period_bucket
             """, nativeQuery = true)
-    List<Object[]> findRevenueByPeriod(@Param("storeId") UUID storeId,
+    List<Object[]> findRevenueByPeriod(@Param("sellerId") UUID sellerId,
                                        @Param("period") String period,
                                        @Param("from") OffsetDateTime from,
                                        @Param("to") OffsetDateTime to);
@@ -78,23 +78,26 @@ interface SalesMetricsRepository extends JpaRepository<OrderSalesEntity, UUID> {
             SELECT p.method, COUNT(*) AS cnt, COALESCE(SUM(p.amount), 0) AS total
             FROM payments p
             JOIN orders o ON o.id = p.order_id
-            WHERE o.store_id = :storeId AND p.status = 'CONFIRMED'
+            WHERE o.seller_id = :sellerId AND p.status = 'CONFIRMED'
               AND p.confirmed_at >= :from AND p.confirmed_at < :to
             GROUP BY p.method
             """, nativeQuery = true)
-    List<Object[]> findPaymentMethodBreakdown(@Param("storeId") UUID storeId,
+    List<Object[]> findPaymentMethodBreakdown(@Param("sellerId") UUID sellerId,
                                                @Param("from") OffsetDateTime from,
                                                @Param("to") OffsetDateTime to);
 
+    /**
+     * Commission frozen on each order when it became PAID (V64), for the seller's orders paid in
+     * [from, to). Orders paid before the commission engine have {@code commission_amount} NULL
+     * and count as 0: their rate cannot be reconstructed.
+     */
     @Query(value = """
-            SELECT COALESCE(SUM(p.amount * st.commission_rate), 0)
-            FROM payments p
-            JOIN orders o ON o.id = p.order_id
-            JOIN stores st ON st.id = o.store_id
-            WHERE o.store_id = :storeId AND p.status = 'CONFIRMED'
-              AND p.confirmed_at >= :from AND p.confirmed_at < :to
+            SELECT COALESCE(SUM(COALESCE(o.commission_amount, 0)), 0)
+            FROM orders o
+            WHERE o.seller_id = :sellerId
+              AND o.paid_at >= :from AND o.paid_at < :to
             """, nativeQuery = true)
-    Object findCommission(@Param("storeId") UUID storeId,
+    Object findCommission(@Param("sellerId") UUID sellerId,
                           @Param("from") OffsetDateTime from,
                           @Param("to") OffsetDateTime to);
 }

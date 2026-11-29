@@ -63,7 +63,7 @@ spring:
   task:
     scheduling:
       pool:
-        # Several @Scheduled jobs (billing, stale lives, feed reconciliation); one thread would serialize them.
+        # Several @Scheduled jobs (stale lives, feed reconciliation, reservations, ranking); one thread would serialize them.
         size: ${SCHEDULING_POOL_SIZE:4}
 
   mvc:
@@ -145,16 +145,6 @@ app:
     # pattern, e.g. https://livecomerce-web-*-<team-slug>.vercel.app (never without the team slug).
     # Defaults to the frontend URL; set it empty to block cross-origin access to the stream.
     allowed-origin-patterns: ${FEED_STREAM_CORS_ALLOWED_ORIGINS:${app.frontend-url}}
-  billing:
-    success-url: ${BILLING_SUCCESS_URL:http://localhost:3000/billing/success}
-    cancel-url: ${BILLING_CANCEL_URL:http://localhost:3000/billing/cancel}
-    stripe:
-      api-key: ${STRIPE_API_KEY:sk_test_placeholder}
-      webhook-secret: ${STRIPE_WEBHOOK_SECRET:whsec_placeholder}
-      price-ids:
-        STARTER: ${STRIPE_PRICE_STARTER:price_placeholder}
-        PRO: ${STRIPE_PRICE_PRO:price_placeholder}
-        AGENCY: ${STRIPE_PRICE_AGENCY:/v1/prices/price_1TRlgz7T0J4CsjNYiKNJXV4I}
   payment:
     stripe:
       api-key: ${STRIPE_API_KEY:sk_test_placeholder}

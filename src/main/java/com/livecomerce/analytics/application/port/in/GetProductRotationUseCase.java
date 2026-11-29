@@ -10,6 +10,6 @@ public interface GetProductRotationUseCase {
 
     List<TopProduct> getTopProducts(TopProductsQuery query);
 
-    record TopProductsQuery(UUID storeId, String metric, UUID categoryId, int limit,
+    record TopProductsQuery(UUID sellerId, String metric, UUID categoryId, int limit,
                             OffsetDateTime from, OffsetDateTime to) {}
 }
