@@ -276,7 +276,7 @@ class CartControllerTest {
     void getCombinedView_multipleStores_returns200WithGroups() throws Exception {
         var line = new CartLineView(PRODUCT_ID, VARIANT_ID, "Playera", "https://cdn/img.jpg",
                 new BigDecimal("199.00"), "MXN", 2, 10, null);
-        var storeView = new StoreCartView(STORE_ID, List.of(line));
+        var storeView = new StoreCartView(STORE_ID, List.of(line), new BigDecimal("2.00"));
         when(getCombinedCartViewUseCase.getCombinedView(BUYER_ID))
                 .thenReturn(new CombinedCartView(List.of(storeView)));
 
@@ -285,7 +285,9 @@ class CartControllerTest {
                 .andExpect(jsonPath("$.stores[0].storeId").value(STORE_ID.toString()))
                 .andExpect(jsonPath("$.stores[0].lines[0].productId").value(PRODUCT_ID.toString()))
                 .andExpect(jsonPath("$.stores[0].lines[0].name").value("Playera"))
-                .andExpect(jsonPath("$.stores[0].lines[0].quantity").value(2));
+                .andExpect(jsonPath("$.stores[0].lines[0].quantity").value(2))
+                // Disclosed up front (PROFECO art. 7 Bis): one service fee per store order
+                .andExpect(jsonPath("$.stores[0].serviceFee").value(2.00));
     }
 
     @Test
@@ -303,7 +305,7 @@ class CartControllerTest {
         var line = new CartLineView(PRODUCT_ID, null, "Playera", "https://cdn/img.jpg",
                 new BigDecimal("199.00"), "MXN", 1, 10, "LIVE_EXCLUSIVE");
         when(getCombinedCartViewUseCase.getCombinedView(BUYER_ID))
-                .thenReturn(new CombinedCartView(List.of(new StoreCartView(STORE_ID, List.of(line)))));
+                .thenReturn(new CombinedCartView(List.of(new StoreCartView(STORE_ID, List.of(line), new BigDecimal("2.00")))));
 
         mvc.perform(get("/api/cart"))
                 .andExpect(status().isOk())
@@ -316,7 +318,7 @@ class CartControllerTest {
     void checkout_partialSuccess_returns200() throws Exception {
         var skipped = new SkippedLine(UUID.randomUUID(), null, "OUT_OF_STOCK");
         var result = new CheckoutCartUseCase.StoreCheckoutResult(
-                STORE_ID, true, UUID.randomUUID(), new BigDecimal("398.00"), "MXN", List.of(skipped), null);
+                STORE_ID, true, UUID.randomUUID(), new BigDecimal("400.00"), new BigDecimal("2.00"), "MXN", List.of(skipped), null);
         when(checkoutCartUseCase.checkout(any()))
                 .thenReturn(new CheckoutCartUseCase.CheckoutCartResponse(List.of(result)));
 
@@ -327,6 +329,8 @@ class CartControllerTest {
                                 """.formatted(STORE_ID, PRODUCT_ID, VARIANT_ID)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.results[0].succeeded").value(true))
+                .andExpect(jsonPath("$.results[0].serviceFee").value(2.00))
+                .andExpect(jsonPath("$.results[0].total").value(400.00))
                 .andExpect(jsonPath("$.results[0].skippedLines[0].reason").value("OUT_OF_STOCK"));
     }
 
@@ -334,7 +338,7 @@ class CartControllerTest {
     void checkout_totalFailure_stillReturns200() throws Exception {
         var skipped = new SkippedLine(PRODUCT_ID, VARIANT_ID, "OUT_OF_STOCK");
         var result = new CheckoutCartUseCase.StoreCheckoutResult(
-                STORE_ID, false, null, null, null, List.of(skipped), "ALL_ITEMS_UNAVAILABLE");
+                STORE_ID, false, null, null, null, null, List.of(skipped), "ALL_ITEMS_UNAVAILABLE");
         when(checkoutCartUseCase.checkout(any()))
                 .thenReturn(new CheckoutCartUseCase.CheckoutCartResponse(List.of(result)));
 

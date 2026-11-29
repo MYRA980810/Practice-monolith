@@ -1,5 +1,6 @@
 package com.livecomerce.order.application;
 
+import com.livecomerce.order.domain.BuyerServiceFeeFixtures;
 import com.livecomerce.order.PlaceCartOrderPort.CartOrderLine;
 import com.livecomerce.order.PlaceCartOrderPort.PlaceCartOrderCommand;
 import com.livecomerce.order.application.port.in.PlaceCartOrderUseCase;
@@ -47,7 +48,7 @@ class PlaceCartOrderAdapterTest {
         var command = new PlaceCartOrderCommand(BUYER_ID, STORE_ID, "MXN", List.of(
                 new CartOrderLine(PRODUCT_ID, VARIANT_ID, "Playera", new BigDecimal("100.00"), 2)
         ));
-        var order = Order.openForStore(BUYER_ID, UUID.randomUUID(), STORE_ID, "MXN");
+        var order = Order.openForStore(BUYER_ID, UUID.randomUUID(), STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
         order.addItem(PRODUCT_ID, VARIANT_ID, "Playera", new BigDecimal("100.00"), "MXN", 2, 10, OrderItemType.PRODUCT);
         when(placeCartOrderUseCase.placeOrder(any())).thenReturn(order);
 
@@ -62,11 +63,11 @@ class PlaceCartOrderAdapterTest {
     }
 
     @Test
-    void placeOrder_returnsSelfContainedPlacedOrder_withTotalSummedFromItems() {
+    void placeOrder_returnsSelfContainedPlacedOrder_withTotalIncludingTheServiceFee() {
         var command = new PlaceCartOrderCommand(BUYER_ID, STORE_ID, "MXN", List.of(
                 new CartOrderLine(PRODUCT_ID, VARIANT_ID, "Playera", new BigDecimal("100.00"), 2)
         ));
-        var order = Order.openForStore(BUYER_ID, UUID.randomUUID(), STORE_ID, "MXN");
+        var order = Order.openForStore(BUYER_ID, UUID.randomUUID(), STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
         order.addItem(PRODUCT_ID, VARIANT_ID, "Playera", new BigDecimal("100.00"), "MXN", 2, 10, OrderItemType.PRODUCT);
         when(placeCartOrderUseCase.placeOrder(any())).thenReturn(order);
 
@@ -74,6 +75,7 @@ class PlaceCartOrderAdapterTest {
 
         assertThat(result.orderId()).isEqualTo(order.getId());
         assertThat(result.currency()).isEqualTo("MXN");
-        assertThat(result.total()).isEqualByComparingTo("200.00");
+        assertThat(result.serviceFee()).isEqualByComparingTo("2.00");
+        assertThat(result.total()).isEqualByComparingTo("202.00");
     }
 }

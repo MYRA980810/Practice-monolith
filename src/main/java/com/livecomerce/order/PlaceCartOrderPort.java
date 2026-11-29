@@ -39,8 +39,11 @@ public interface PlaceCartOrderPort {
     /**
      * Self-contained result — no {@code order.domain.Order} exposure — so
      * {@code cart} never needs {@code order::domain}.
+     *
+     * @param total      what the buyer is asked to pay: the items plus {@code serviceFee}
+     * @param serviceFee the buyer service fee frozen on this STORE order
      */
-    record PlacedOrder(UUID orderId, BigDecimal total, String currency) {}
+    record PlacedOrder(UUID orderId, BigDecimal total, String currency, BigDecimal serviceFee) {}
 
     PlacedOrder placeOrder(PlaceCartOrderCommand command);
 }

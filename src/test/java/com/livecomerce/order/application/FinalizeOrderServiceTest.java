@@ -1,5 +1,6 @@
 package com.livecomerce.order.application;
 
+import com.livecomerce.order.domain.BuyerServiceFeeFixtures;
 import com.livecomerce.order.application.port.in.FinalizeOrderUseCase.FinalizeOrderCommand;
 import com.livecomerce.order.application.port.out.LoadOrderPort;
 import com.livecomerce.order.application.port.out.LoadSellerGmvPort;
@@ -161,7 +162,7 @@ class FinalizeOrderServiceTest {
 
     @Test
     void finalize_storeOrder_usesTheStoreCurve() {
-        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN");
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
         var item = order.addItem(UUID.randomUUID(), null, "Producto", new BigDecimal("200.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
         order.confirmItemPayment(item.getId());
         when(loadOrderPort.loadById(ORDER_ID)).thenReturn(Optional.of(order));
@@ -171,7 +172,9 @@ class FinalizeOrderServiceTest {
 
         verify(loadSellerGmvPort).sumPaidGmv(eq(SELLER_ID), eq(SalesChannel.STORE), any(), eq(order.getId()));
         assertThat(result.getCommissionRate()).isEqualByComparingTo("0.075");
+        // 200.00 x 7.5%: the buyer's 2.00 service fee is not part of the commission base
         assertThat(result.getCommissionAmount()).isEqualByComparingTo("15.00");
+        assertThat(result.total()).isEqualByComparingTo("202.00");
     }
 
     @Test

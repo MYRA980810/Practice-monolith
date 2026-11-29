@@ -20,7 +20,11 @@ public interface GetCombinedCartViewUseCase {
 
     record CombinedCartView(List<StoreCartView> stores) {}
 
-    record StoreCartView(UUID storeId, List<CartLineView> lines) {}
+    /**
+     * @param serviceFee the buyer service fee this store's checkout will charge (one STORE order per
+     *                   store), disclosed before checkout so the buyer sees the full price up front
+     */
+    record StoreCartView(UUID storeId, List<CartLineView> lines, BigDecimal serviceFee) {}
 
     /**
      * {@code blockedReason} is {@code null} for a purchasable line, or

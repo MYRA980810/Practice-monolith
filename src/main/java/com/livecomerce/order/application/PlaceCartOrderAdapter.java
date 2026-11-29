@@ -7,8 +7,6 @@ import com.livecomerce.order.domain.OrderItemType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
-
 /**
  * Implements the cross-module {@link PlaceCartOrderPort} on top of the
  * internal {@link PlaceCartOrderUseCase}. Every {@link CartOrderLine} is a
@@ -39,10 +37,6 @@ class PlaceCartOrderAdapter implements PlaceCartOrderPort {
         Order order = placeCartOrderUseCase.placeOrder(new PlaceCartOrderUseCase.PlaceCartOrderCommand(
                 command.buyerId(), command.storeId(), command.currency(), lines));
 
-        var total = order.getItems().stream()
-                .map(item -> item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        return new PlacedOrder(order.getId(), total, order.getCurrency());
+        return new PlacedOrder(order.getId(), order.total(), order.getCurrency(), order.getBuyerServiceFee());
     }
 }

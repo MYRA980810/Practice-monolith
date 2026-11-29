@@ -1,5 +1,6 @@
 package com.livecomerce.order.application;
 
+import com.livecomerce.order.domain.BuyerServiceFeeFixtures;
 import com.livecomerce.order.application.port.out.LoadOrderPort;
 import com.livecomerce.order.application.port.out.SaveOrderPort;
 import com.livecomerce.order.domain.Order;
@@ -34,7 +35,7 @@ class ReservationExpiryServiceTest {
 
     @Test
     void expireOverdueReservations_marksExpiredItemsAsExpired() {
-        var order = Order.openForStore(BUYER_ID, UUID.randomUUID(), STORE_ID, "MXN");
+        var order = Order.openForStore(BUYER_ID, UUID.randomUUID(), STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
         order.addItem(UUID.randomUUID(), UUID.randomUUID(), "Producto", new BigDecimal("99"), "MXN", 1, 10, OrderItemType.PRODUCT);
 
         // Manually expire the TTL by simulating past reservedUntil via expireReservedItems directly

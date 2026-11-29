@@ -12,6 +12,7 @@ import com.livecomerce.catalog.LoadCartProductInfoPort.CartLineRef;
 import com.livecomerce.catalog.LoadCartProductInfoPort.CartProductInfo;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import com.livecomerce.order.StoreServiceFeePort;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -24,6 +25,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -34,6 +36,7 @@ class CartServiceTest {
 
     @Mock CartStorePort cartStorePort;
     @Mock LoadCartProductInfoPort loadCartProductInfoPort;
+    @Mock StoreServiceFeePort storeServiceFeePort;
 
     CartService sut;
 
@@ -48,7 +51,8 @@ class CartServiceTest {
     }
 
     private void setUp() {
-        sut = new CartService(cartStorePort, loadCartProductInfoPort);
+        lenient().when(storeServiceFeePort.storeOrderServiceFee()).thenReturn(new BigDecimal("2.00"));
+        sut = new CartService(cartStorePort, loadCartProductInfoPort, storeServiceFeePort);
     }
 
     // --- addToCart (4.2) ---
@@ -389,6 +393,10 @@ class CartServiceTest {
         assertThat(view.stores())
                 .extracting(com.livecomerce.cart.application.port.in.GetCombinedCartViewUseCase.StoreCartView::storeId)
                 .containsExactlyInAnyOrder(storeA, storeB);
+        // Each store checks out as its own STORE order, so each discloses its own service fee
+        assertThat(view.stores())
+                .extracting(com.livecomerce.cart.application.port.in.GetCombinedCartViewUseCase.StoreCartView::serviceFee)
+                .containsExactly(new BigDecimal("2.00"), new BigDecimal("2.00"));
     }
 
     @Test

@@ -5,6 +5,8 @@ import com.livecomerce.order.StockReservationPort;
 import com.livecomerce.order.application.port.in.PlaceCartOrderUseCase.PlaceCartOrderCommand;
 import com.livecomerce.order.application.port.in.PlaceCartOrderUseCase.PlaceCartOrderCommand.Line;
 import com.livecomerce.order.application.port.out.SaveOrderPort;
+import com.livecomerce.order.domain.BuyerServiceFeeFixtures;
+import com.livecomerce.order.domain.BuyerServiceFeePolicy;
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderItemType;
 import com.livecomerce.order.domain.SalesChannel;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -43,6 +46,7 @@ class PlaceCartOrderServiceTest {
     @Mock SaveOrderPort saveOrderPort;
     @Mock StockReservationPort stockReservationPort;
     @Mock LoadStoreSellerPort loadStoreSellerPort;
+    @Spy BuyerServiceFeePolicy buyerServiceFeePolicy = BuyerServiceFeeFixtures.approved();
 
     @InjectMocks PlaceCartOrderService service;
 
@@ -79,6 +83,21 @@ class PlaceCartOrderServiceTest {
         assertThat(captor.getValue().getSellerId()).isEqualTo(SELLER_ID);
         assertThat(captor.getValue().getSalesChannel()).isEqualTo(SalesChannel.STORE);
         assertThat(captor.getValue().getStoreId()).isEqualTo(STORE_ID);
+    }
+
+    @Test
+    void placeOrder_chargesTheBuyerOneStoreServiceFee_includedInTheTotal() {
+        storeOwnedBySeller();
+        var command = new PlaceCartOrderCommand(BUYER_ID, STORE_ID, "MXN", java.util.List.of(
+                new Line(PRODUCT_1, VARIANT_1, "Playera", new BigDecimal("100.00"), 1, OrderItemType.PRODUCT),
+                new Line(PRODUCT_2, VARIANT_2, "Pantalón", new BigDecimal("250.00"), 2, OrderItemType.PRODUCT)
+        ));
+        when(saveOrderPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        var order = service.placeOrder(command);
+
+        assertThat(order.getBuyerServiceFee()).isEqualByComparingTo("2.00");
+        assertThat(order.total()).isEqualByComparingTo("602.00");
     }
 
     @Test

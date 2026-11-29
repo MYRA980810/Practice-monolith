@@ -8,6 +8,8 @@ import com.livecomerce.order.application.port.out.LoadOrderPort;
 import com.livecomerce.order.application.port.out.LoadStoreIdPort;
 import com.livecomerce.order.application.port.out.SaveOrderPort;
 import com.livecomerce.order.StockReservationPort;
+import com.livecomerce.order.domain.BuyerServiceFeeFixtures;
+import com.livecomerce.order.domain.BuyerServiceFeePolicy;
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderItemStatus;
 import com.livecomerce.order.domain.OrderItemType;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -39,6 +42,7 @@ class PlaceOrderItemServiceTest {
     @Mock LoadStoreSellerPort loadStoreSellerPort;
     @Mock LoadStoreIdPort loadStoreIdPort;
     @Mock LoadOrderableProductPort loadOrderableProductPort;
+    @Spy BuyerServiceFeePolicy buyerServiceFeePolicy = BuyerServiceFeeFixtures.approved();
 
     @InjectMocks PlaceOrderItemService service;
 
@@ -93,6 +97,7 @@ class PlaceOrderItemServiceTest {
         assertThat(order.getLiveSessionId()).isEqualTo(LIVE_ID);
         // Legacy attribution kept for store_id readers (analytics, reviews, seller order access)
         assertThat(order.getStoreId()).isEqualTo(STORE_ID);
+        assertThat(order.getBuyerServiceFee()).isEqualByComparingTo("0.00");
         verifyNoInteractions(loadStoreSellerPort);
     }
 
@@ -127,6 +132,8 @@ class PlaceOrderItemServiceTest {
         assertThat(order.getStoreId()).isEqualTo(STORE_ID);
         assertThat(order.getLiveSessionId()).isNull();
         assertThat(order.getCurrency()).isEqualTo("MXN");
+        assertThat(order.getBuyerServiceFee()).isEqualByComparingTo("2.00");
+        assertThat(order.total()).isEqualByComparingTo("500.00");
         var item = order.getItems().getFirst();
         assertThat(item.getProductName()).isEqualTo("Playera Catalogo");
         assertThat(item.getUnitPrice()).isEqualByComparingTo("249.00");

@@ -103,6 +103,49 @@ class OrderSellerPersistenceTest {
     }
 
     @Test
+    void storeOrder_persistsItsBuyerServiceFee() {
+        var sellerId = seedUser("SELLER");
+        var buyerId  = seedUser("BUYER");
+        var storeId  = seedStore(sellerId);
+
+        var orderId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO orders (id, buyer_id, store_id, seller_id, sales_channel, status, buyer_service_fee)
+                VALUES (?, ?, ?, ?, 'STORE', 'OPEN', 2.00)
+                """, orderId, buyerId, storeId, sellerId);
+
+        assertThat(adapter.loadById(orderId).orElseThrow().getBuyerServiceFee()).isEqualByComparingTo("2.00");
+    }
+
+    @Test
+    void schema_defaultsTheBuyerServiceFeeToZero() {
+        var sellerId = seedUser("SELLER");
+        var buyerId  = seedUser("BUYER");
+        var liveId   = seedLive(sellerId);
+
+        var orderId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO orders (id, buyer_id, live_id, seller_id, sales_channel, status)
+                VALUES (?, ?, ?, ?, 'LIVE', 'OPEN')
+                """, orderId, buyerId, liveId, sellerId);
+
+        assertThat(adapter.loadById(orderId).orElseThrow().getBuyerServiceFee()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void schema_rejectsANegativeBuyerServiceFee() {
+        var sellerId = seedUser("SELLER");
+        var buyerId  = seedUser("BUYER");
+        var storeId  = seedStore(sellerId);
+
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO orders (id, buyer_id, store_id, seller_id, sales_channel, status, buyer_service_fee)
+                VALUES (?, ?, ?, ?, 'STORE', 'OPEN', -1.00)
+                """, UUID.randomUUID(), buyerId, storeId, sellerId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
     void readyToShipByLive_isScopedByTheOrdersSeller_includingStoreLessSellers() {
         var storeLessSeller = seedUser("SELLER");
         var otherSeller     = seedUser("SELLER");

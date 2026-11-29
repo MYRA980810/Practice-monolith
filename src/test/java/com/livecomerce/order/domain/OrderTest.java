@@ -49,7 +49,7 @@ class OrderTest {
 
     @Test
     void openForStore_carriesTheStoreOwnerAndStoreChannel() {
-        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN");
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
 
         assertThat(order.getSellerId()).isEqualTo(SELLER_ID);
         assertThat(order.getSalesChannel()).isEqualTo(SalesChannel.STORE);
@@ -59,13 +59,13 @@ class OrderTest {
 
     @Test
     void openForStore_withoutStore_isRejected() {
-        assertThatThrownBy(() -> Order.openForStore(BUYER_ID, SELLER_ID, null, "MXN"))
+        assertThatThrownBy(() -> Order.openForStore(BUYER_ID, SELLER_ID, null, "MXN", BuyerServiceFeeFixtures.approved()))
                 .isInstanceOf(NullPointerException.class);
     }
 
     @Test
     void openForStore_withoutSeller_isRejected() {
-        assertThatThrownBy(() -> Order.openForStore(BUYER_ID, null, STORE_ID, "MXN"))
+        assertThatThrownBy(() -> Order.openForStore(BUYER_ID, null, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved()))
                 .isInstanceOf(NullPointerException.class);
     }
 
@@ -93,7 +93,7 @@ class OrderTest {
 
     @Test
     void paidSubtotal_countsOnlyPaidItems_withoutShipping() {
-        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN");
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
         var paid = order.addItem(UUID.randomUUID(), null, "A", new BigDecimal("150.50"), "MXN", 2, 10, OrderItemType.PRODUCT);
         order.addItem(UUID.randomUUID(), null, "B (never paid)", new BigDecimal("999.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
         order.confirmItemPayment(paid.getId());
@@ -104,7 +104,7 @@ class OrderTest {
 
     @Test
     void paidSubtotal_neverCountsAShippingItem() {
-        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN");
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
         var product  = order.addItem(UUID.randomUUID(), UUID.randomUUID(), "A", new BigDecimal("100.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
         var shipping = order.addItem(null, null, "Envío", new BigDecimal("99.00"), "MXN", 1, 10, OrderItemType.SHIPPING);
         order.confirmItemPayment(product.getId());
@@ -170,6 +170,94 @@ class OrderTest {
                 .isInstanceOf(IllegalStateException.class);
         assertThat(open.getCommissionRate()).isNull();
         assertThat(open.getCommissionAmount()).isNull();
+    }
+
+    // --- Buyer service fee (STORE only, never part of GMV or the commission base) ---
+
+    @Test
+    void openForStore_chargesTheBuyerTheStoreServiceFee() {
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
+
+        assertThat(order.getBuyerServiceFee()).isEqualByComparingTo("2.00");
+    }
+
+    @Test
+    void openForLive_neverChargesAServiceFee() {
+        var order = Order.openForLive(BUYER_ID, SELLER_ID, LIVE_ID, STORE_ID, "MXN");
+
+        assertThat(order.getBuyerServiceFee()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void openForStore_withoutFeePolicy_isRejected() {
+        assertThatThrownBy(() -> Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", null))
+                .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void total_ofAStoreOrder_isItsItemsPlusTheServiceFee() {
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
+        order.addItem(UUID.randomUUID(), null, "A", new BigDecimal("100.00"), "MXN", 2, 10, OrderItemType.PRODUCT);
+        order.addItem(null, null, "Envío", new BigDecimal("99.00"), "MXN", 1, 10, OrderItemType.SHIPPING);
+
+        assertThat(order.total()).isEqualByComparingTo("301.00");
+    }
+
+    @Test
+    void total_ofALiveOrder_isOnlyItsItems() {
+        var order = Order.openForLive(BUYER_ID, SELLER_ID, LIVE_ID, STORE_ID, "MXN");
+        order.addItem(UUID.randomUUID(), null, "A", new BigDecimal("100.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
+
+        assertThat(order.total()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void total_leavesOutExpiredItems_andTheFeeOnceNothingIsLeftToPay() {
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
+        order.addItem(UUID.randomUUID(), null, "A", new BigDecimal("100.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
+
+        order.expireReservedItems(OffsetDateTime.now().plusMinutes(11));
+
+        assertThat(order.total()).isEqualByComparingTo("0.00");
+        assertThat(order.getBuyerServiceFee()).isEqualByComparingTo("2.00");
+    }
+
+    @Test
+    void total_ofAPaidStoreOrder_countsPaidItemsAndTheFee() {
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
+        var paid = order.addItem(UUID.randomUUID(), null, "A", new BigDecimal("150.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
+        var unpaid = order.addItem(UUID.randomUUID(), null, "B (expires)", new BigDecimal("999.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
+        order.confirmItemPayment(paid.getId());
+        order.expireReservedItems(unpaid.getReservedUntil().plusSeconds(1));
+        order.finalizeWith("Calle 1");
+
+        assertThat(order.total()).isEqualByComparingTo("152.00");
+    }
+
+    @Test
+    void serviceFee_isNeitherGmvNorCommissionBase() {
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
+        var item = order.addItem(UUID.randomUUID(), null, "A", new BigDecimal("200.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
+        order.confirmItemPayment(item.getId());
+        order.finalizeWith("Calle 1");
+
+        order.freezeCommission(new BigDecimal("0.075"));
+
+        assertThat(order.paidSubtotal()).isEqualByComparingTo("200.00");
+        assertThat(order.getCommissionAmount()).isEqualByComparingTo("15.00");
+        assertThat(order.total()).isEqualByComparingTo("202.00");
+    }
+
+    @Test
+    void serviceFee_isFrozenThroughTheOrderLifecycle() {
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
+        var item = order.addItem(UUID.randomUUID(), null, "A", new BigDecimal("200.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
+        order.confirmItemPayment(item.getId());
+        order.finalizeWith("Calle 1");
+        order.markShipped("TRACK-1");
+        order.markDelivered();
+
+        assertThat(order.getBuyerServiceFee()).isEqualByComparingTo("2.00");
     }
 
     private static Order paidLiveOrder(String unitPrice) {
