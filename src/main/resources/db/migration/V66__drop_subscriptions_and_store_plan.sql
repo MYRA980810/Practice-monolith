@@ -6,8 +6,8 @@
 --                 starts_at/ends_at); V9 created it again keyed by user_id (gateway, external_id,
 --                 current_period_*), which is the shape every existing database has. Both
 --                 shapes end here, so IF EXISTS keeps this migration valid for either lineage.
---                 V2/V9 themselves are left untouched: editing an applied migration would break
---                 Flyway's checksum validation on every existing database.
+--                 V9 was edited to CREATE TABLE IF NOT EXISTS so fresh databases can migrate;
+--                 databases that applied the old V9 need a one-off `flyway repair`.
 -- stores.plan, stores.commission_rate : the plan (and its CHECK constraint) and the commission
 --                 rate it set. The commission now lives on orders.commission_rate/_amount.
 

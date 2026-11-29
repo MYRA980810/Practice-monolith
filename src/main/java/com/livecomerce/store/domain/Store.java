@@ -158,7 +158,7 @@ public class Store implements Persistable<UUID> {
 
     /**
      * Whether the store can currently sell its catalog (including during its owner's lives):
-     * active (not deactivated by the seller), not suspended (billing/moderation) and not
+     * active (not deactivated by the seller), not suspended (moderation) and not
      * temporarily closed. Stricter than the public listing filter, which does not look at
      * {@code suspended}.
      */

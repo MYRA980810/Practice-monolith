@@ -24,7 +24,7 @@ graphify explain "ClassName"              # full neighborhood of a single node
 Examples:
 ```bash
 graphify query "how does order payment confirmation flow through the system"
-graphify query "what modules depend on Plan"
+graphify query "what modules depend on Order"
 graphify path "OrderController" "Store"
 graphify explain "StockEventListener"
 ```
@@ -32,7 +32,7 @@ graphify explain "StockEventListener"
 ### Graph stats (last run)
 
 - **943 nodes**, **1203 edges**, **134 communities**
-- Top god nodes: `Plan` (20 edges), `Order`, `Product`, `UserPrincipal`
+- Top god nodes: `Order`, `Product`, `UserPrincipal` (stats predate the removal of `Plan`; re-run `/graphify --update`)
 - Output files: `graphify-out/graph.html`, `graphify-out/graph.json`, `graphify-out/GRAPH_REPORT.md`
 
 ### Keeping the graph current
