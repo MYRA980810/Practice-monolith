@@ -86,7 +86,8 @@ class SecurityConfig {
                                 "/api/stores/{storeId}/followers/count", "/api/stores/{storeId}/following").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/products", "/api/products/browse", "/api/products/{id}", "/api/products/{id}/reviews").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/sellers/{sellerId}/reviews",
-                                "/api/sellers/{sellerId}/profile").permitAll()
+                                "/api/sellers/{sellerId}/profile", "/api/sellers/{sellerId}/followers/count",
+                                "/api/sellers/{sellerId}/following").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/categories").permitAll()
                         .requestMatchers("/api/payment/webhook").permitAll()
                         .requestMatchers("/api/webhooks/agora/**").permitAll()

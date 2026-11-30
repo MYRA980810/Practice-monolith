@@ -8,6 +8,8 @@ import java.util.UUID;
 
 public class SellerNotFoundException extends DomainException {
 
+    public static final String CODE = "SELLER_NOT_FOUND";
+
     public SellerNotFoundException(UUID sellerId) {
         super("Seller not found: " + sellerId);
     }
@@ -20,5 +22,10 @@ public class SellerNotFoundException extends DomainException {
     @Override
     public HttpStatus getStatus() {
         return HttpStatus.NOT_FOUND;
+    }
+
+    @Override
+    public String getCode() {
+        return CODE;
     }
 }
