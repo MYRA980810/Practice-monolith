@@ -12,4 +12,10 @@ import java.util.UUID;
 public interface LoadLiveProductImagePort {
 
     Map<UUID, String> findImageUrls(UUID liveId, Collection<UUID> productIds);
+
+    /**
+     * Same read for several lives in one query: live id → product id → image url. Lives with no
+     * matching product are absent; empty inputs yield an empty map without querying.
+     */
+    Map<UUID, Map<UUID, String>> findImageUrlsByLive(Collection<UUID> liveIds, Collection<UUID> productIds);
 }

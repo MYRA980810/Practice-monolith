@@ -6,6 +6,7 @@ import com.livecomerce.order.domain.OrderItemType;
 import com.livecomerce.order.domain.OrderStatus;
 import com.livecomerce.order.domain.SalesChannel;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -16,10 +17,18 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-interface OrderJpaRepository extends JpaRepository<Order, UUID> {
+interface OrderJpaRepository extends JpaRepository<Order, UUID>, JpaSpecificationExecutor<Order> {
 
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.items WHERE o.id = :id")
     Optional<Order> findByIdWithItems(@Param("id") UUID id);
+
+    /**
+     * Loads a page's orders with their items in one query (second step of a paginated list: the
+     * page itself is selected without the collection fetch, so paging stays in SQL). The result
+     * order is unspecified: callers re-apply the page order.
+     */
+    @Query("SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items WHERE o.id IN :ids")
+    List<Order> findAllWithItemsByIdIn(@Param("ids") Collection<UUID> ids);
 
     /**
      * Live-scoped lookup: {@code liveSessionId} MUST NOT be {@code null}.
