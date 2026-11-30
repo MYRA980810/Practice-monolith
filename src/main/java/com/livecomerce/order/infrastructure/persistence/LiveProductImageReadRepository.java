@@ -17,4 +17,12 @@ interface LiveProductImageReadRepository extends JpaRepository<LiveProductImageR
     List<Object[]> findImageUrlsByLiveAndProductIds(
             @Param("liveId") UUID liveId,
             @Param("productIds") Collection<UUID> productIds);
+
+    @Query("""
+            SELECT lp.liveId, lp.productId, lp.imageUrl FROM LiveProductImageReadEntity lp
+            WHERE lp.liveId IN :liveIds AND lp.productId IN :productIds
+            """)
+    List<Object[]> findImageUrlsByLivesAndProductIds(
+            @Param("liveIds") Collection<UUID> liveIds,
+            @Param("productIds") Collection<UUID> productIds);
 }
