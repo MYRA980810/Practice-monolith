@@ -6,6 +6,7 @@ import com.livecomerce.live.application.port.in.StartLiveUseCase;
 import com.livecomerce.live.application.port.out.AgoraTokenPort;
 import com.livecomerce.live.application.port.out.ChatRoomPort;
 import com.livecomerce.live.application.port.out.LoadLivePort;
+import com.livecomerce.live.application.port.out.LoadSellerFollowerIdsPort;
 import com.livecomerce.live.application.port.out.LoadLiveSubscriptionPort;
 import com.livecomerce.live.application.port.out.SaveLivePort;
 import com.livecomerce.live.application.port.out.SaveLiveSubscriptionPort;
@@ -27,6 +28,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -46,6 +52,7 @@ public class StartLiveService implements StartLiveUseCase {
     private final ProfileCompletionPort     profileCompletionPort;
     private final SellerIvsChannelPort      sellerIvsChannelPort;
     private final ChatRoomPort              chatRoomPort;
+    private final LoadSellerFollowerIdsPort loadSellerFollowerIdsPort;
 
     @Value("${live.video-provider:agora}")
     private String videoProvider;
@@ -92,12 +99,22 @@ public class StartLiveService implements StartLiveUseCase {
 
         var saved = saveLivePort.save(live);
 
-        var subscriberIds = loadLiveSubscriptionPort.loadSubscriberIdsByLiveId(live.getId());
-        eventPublisher.publishEvent(
-                new LiveStartedEvent(live.getId(), live.getSellerId(), live.getTitle(), subscriberIds, live.getStartedAt()));
+        eventPublisher.publishEvent(new LiveStartedEvent(live.getId(), live.getSellerId(), live.getTitle(),
+                recipientsOf(live), live.getStartedAt()));
         saveLiveSubscriptionPort.deleteAllByLiveId(live.getId());
 
         return saved;
+    }
+
+    /**
+     * Who gets the live-started notice: the live's subscribers plus the seller's followers, each
+     * once, never the seller. Subscribers come first, in their own order.
+     */
+    private List<UUID> recipientsOf(Live live) {
+        Set<UUID> recipients = new LinkedHashSet<>(loadLiveSubscriptionPort.loadSubscriberIdsByLiveId(live.getId()));
+        recipients.addAll(loadSellerFollowerIdsPort.loadFollowerIds(live.getSellerId()));
+        recipients.remove(live.getSellerId());
+        return List.copyOf(recipients);
     }
 
     private void verifySeller(Live live, java.util.UUID sellerId) {
