@@ -6,12 +6,13 @@ import com.livecomerce.order.application.port.out.SearchOrdersPort;
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderListFilter;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
 import java.util.Objects;
@@ -19,10 +20,17 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+/**
+ * Deliberately not {@code @Transactional}: the order page is read in the search adapter's own
+ * read-only transaction (orders come back with their items loaded), and the image lookup runs
+ * in its own. A failing image query inside a shared transaction would mark it rollback-only and
+ * turn the whole response into a 500 even though the failure is caught here.
+ */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class ListOrdersService implements ListOrdersUseCase {
+
+    private static final Logger log = LoggerFactory.getLogger(ListOrdersService.class);
 
     private static final int DEFAULT_PAGE_SIZE = 20;
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
@@ -48,7 +56,10 @@ public class ListOrdersService implements ListOrdersUseCase {
         return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), NEWEST_FIRST);
     }
 
-    /** One image query for every live on the page (no N+1); STORE orders have no live image. */
+    /**
+     * One image query for every live on the page (no N+1); STORE orders have no live image.
+     * Images are decoration: if the lookup fails the page is still returned, without images.
+     */
     private OrderPage withImages(Page<Order> orders) {
         var liveOrders = orders.getContent().stream()
                 .filter(order -> order.getLiveSessionId() != null)
@@ -67,6 +78,11 @@ public class ListOrdersService implements ListOrdersUseCase {
         if (productIds.isEmpty()) {
             return new OrderPage(orders, Map.of());
         }
-        return new OrderPage(orders, loadLiveProductImagePort.findImageUrlsByLive(liveIds, productIds));
+        try {
+            return new OrderPage(orders, loadLiveProductImagePort.findImageUrlsByLive(liveIds, productIds));
+        } catch (RuntimeException e) {
+            log.warn("Order list image lookup failed for {} live(s); returning the page without images", liveIds.size(), e);
+            return new OrderPage(orders, Map.of());
+        }
     }
 }

@@ -1,7 +1,6 @@
 package com.livecomerce.order.api;
 
 import com.livecomerce.order.application.port.in.ListOrdersUseCase;
-import com.livecomerce.order.domain.OrderListFilter;
 import com.livecomerce.shared.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -23,7 +22,7 @@ import java.util.List;
  *
  * <p>Filters (all optional): {@code status} is one or more order statuses (repeated or
  * comma-separated); {@code channel} is {@code LIVE} or {@code STORE}; {@code from} (inclusive)
- * and {@code to} (exclusive) bound {@code createdAt} — see {@link OrderListFilter#parse} for the
+ * and {@code to} (exclusive) bound {@code createdAt} — see {@link OrderListFilterMapper} for the
  * accepted formats. An invalid value is a 400 with {@code code = INVALID_ORDER_FILTER}.
  */
 @RestController
@@ -42,7 +41,7 @@ class OrderListController {
             @PageableDefault(size = 20) Pageable pageable,
             @AuthenticationPrincipal UserPrincipal principal) {
 
-        var filter = OrderListFilter.parse(channel, status, from, to);
+        var filter = OrderListFilterMapper.toFilter(channel, status, from, to);
         var result = listOrdersUseCase.listSellerOrders(principal.getUserId(), filter, pageable);
         return ResponseEntity.ok(result.orders()
                 .map(order -> OrderResponse.forSeller(order, result.imageUrlsFor(order))));
@@ -55,7 +54,7 @@ class OrderListController {
             @PageableDefault(size = 20) Pageable pageable,
             @AuthenticationPrincipal UserPrincipal principal) {
 
-        var filter = OrderListFilter.parse(null, status, null, null);
+        var filter = OrderListFilterMapper.toFilter(null, status, null, null);
         var result = listOrdersUseCase.listBuyerOrders(principal.getUserId(), filter, pageable);
         return ResponseEntity.ok(result.orders()
                 .map(order -> OrderResponse.from(order, result.imageUrlsFor(order))));

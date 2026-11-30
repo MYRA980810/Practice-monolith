@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -63,6 +64,8 @@ class OrderPersistenceAdapter implements LoadOrderPort, SaveOrderPort, SearchOrd
      * The page of orders is selected in SQL without fetching the items (a collection fetch join
      * would make Hibernate paginate in memory), then that page's orders are re-read with their
      * items in one query and put back in page order: page + count + items, whatever the page size.
+     * An order deleted between the two reads is skipped (the page is then one short) rather than
+     * returned as {@code null}.
      */
     @SuppressWarnings("null")
     private Page<Order> search(Specification<Order> specification, Pageable pageable) {
@@ -73,7 +76,7 @@ class OrderPersistenceAdapter implements LoadOrderPort, SaveOrderPort, SearchOrd
         var ids = page.getContent().stream().map(Order::getId).toList();
         Map<UUID, Order> withItemsById = new HashMap<>();
         repository.findAllWithItemsByIdIn(ids).forEach(order -> withItemsById.put(order.getId(), order));
-        var ordered = ids.stream().map(withItemsById::get).toList();
+        var ordered = ids.stream().map(withItemsById::get).filter(Objects::nonNull).toList();
         return new PageImpl<>(ordered, pageable, page.getTotalElements());
     }
 

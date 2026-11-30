@@ -6,7 +6,10 @@ import com.livecomerce.order.domain.BuyerServiceFeeFixtures;
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderItemType;
 import com.livecomerce.order.domain.OrderListFilter;
+import com.livecomerce.order.domain.OrderStatus;
+import com.livecomerce.order.domain.SalesChannel;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -58,7 +61,7 @@ class ListOrdersServiceTest {
 
     @Test
     void sellerOrders_areSearchedByTheGivenSeller_newestFirst_ignoringTheClientSort() {
-        var filter = OrderListFilter.parse("STORE", List.of("PAID"), null, null);
+        var filter = new OrderListFilter(SalesChannel.STORE, Set.of(OrderStatus.PAID), null, null);
         var clientPageable = PageRequest.of(2, 10, Sort.by("total"));
         var expected = PageRequest.of(2, 10, NEWEST_FIRST);
         when(searchOrdersPort.searchBySeller(SELLER_ID, filter, expected)).thenReturn(Page.empty(expected));
@@ -72,7 +75,7 @@ class ListOrdersServiceTest {
 
     @Test
     void buyerOrders_areSearchedByTheGivenBuyer_newestFirst() {
-        var filter = OrderListFilter.parse(null, List.of("SHIPPED"), null, null);
+        var filter = new OrderListFilter(null, Set.of(OrderStatus.SHIPPED), null, null);
         var expected = PageRequest.of(0, 20, NEWEST_FIRST);
         when(searchOrdersPort.searchByBuyer(BUYER_ID, filter, expected)).thenReturn(Page.empty(expected));
 
@@ -84,7 +87,7 @@ class ListOrdersServiceTest {
 
     @Test
     void unpagedRequest_fallsBackToTheFirstDefaultPage() {
-        var filter = OrderListFilter.parse(null, null, null, null);
+        var filter = OrderListFilter.none();
         var expected = PageRequest.of(0, 20, NEWEST_FIRST);
         when(searchOrdersPort.searchByBuyer(BUYER_ID, filter, expected)).thenReturn(Page.empty(expected));
 
@@ -104,7 +107,7 @@ class ListOrdersServiceTest {
         var orderB = liveOrder(liveB, productB);
         var store  = storeOrder(storeProduct);
         var pageable = PageRequest.of(0, 20, NEWEST_FIRST);
-        var filter = OrderListFilter.parse(null, null, null, null);
+        var filter = OrderListFilter.none();
         when(searchOrdersPort.searchBySeller(SELLER_ID, filter, pageable))
                 .thenReturn(new PageImpl<>(List.of(orderA, orderB, store), pageable, 3));
         when(loadLiveProductImagePort.findImageUrlsByLive(Set.of(liveA, liveB), Set.of(productA, productB)))
@@ -123,9 +126,27 @@ class ListOrdersServiceTest {
     }
 
     @Test
+    void failingImageLookup_stillReturnsThePage_withoutImages() {
+        var liveId = UUID.randomUUID();
+        var productId = UUID.randomUUID();
+        var order = liveOrder(liveId, productId);
+        var pageable = PageRequest.of(0, 20, NEWEST_FIRST);
+        var filter = OrderListFilter.none();
+        when(searchOrdersPort.searchBySeller(SELLER_ID, filter, pageable))
+                .thenReturn(new PageImpl<>(List.of(order), pageable, 1));
+        when(loadLiveProductImagePort.findImageUrlsByLive(anyCollection(), anyCollection()))
+                .thenThrow(new DataAccessResourceFailureException("connection reset"));
+
+        var result = service.listSellerOrders(SELLER_ID, filter, pageable);
+
+        assertThat(result.orders().getContent()).containsExactly(order);
+        assertThat(result.imageUrlsFor(order)).isEmpty();
+    }
+
+    @Test
     void pageWithoutLiveOrders_loadsNoImages() {
         var pageable = PageRequest.of(0, 20, NEWEST_FIRST);
-        var filter = OrderListFilter.parse(null, null, null, null);
+        var filter = OrderListFilter.none();
         var store = storeOrder(UUID.randomUUID());
         when(searchOrdersPort.searchByBuyer(BUYER_ID, filter, pageable))
                 .thenReturn(new PageImpl<>(List.of(store), pageable, 1));
@@ -140,7 +161,7 @@ class ListOrdersServiceTest {
     @Test
     void sellerResult_onlyContainsWhatThePortReturnedForThatSeller() {
         var pageable = PageRequest.of(0, 20, NEWEST_FIRST);
-        var filter = OrderListFilter.parse(null, null, null, null);
+        var filter = OrderListFilter.none();
         var otherSeller = UUID.randomUUID();
         when(searchOrdersPort.searchBySeller(SELLER_ID, filter, pageable)).thenReturn(Page.empty(pageable));
 

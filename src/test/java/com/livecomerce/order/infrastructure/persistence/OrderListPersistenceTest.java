@@ -2,6 +2,8 @@ package com.livecomerce.order.infrastructure.persistence;
 
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderListFilter;
+import com.livecomerce.order.domain.OrderStatus;
+import com.livecomerce.order.domain.SalesChannel;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
@@ -13,7 +15,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -31,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OrderListPersistenceTest {
 
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
-    private static final OrderListFilter NO_FILTER = OrderListFilter.parse(null, null, null, null);
+    private static final OrderListFilter NO_FILTER = OrderListFilter.none();
     private static final OffsetDateTime T0 = OffsetDateTime.of(2026, 11, 10, 12, 0, 0, 0, ZoneOffset.UTC);
 
     @Autowired OrderPersistenceAdapter adapter;
@@ -89,8 +90,8 @@ class OrderListPersistenceTest {
         seedStoreOrder(buyer, seller, store, "PAID", T0.minusDays(1).minusSeconds(1)); // before from
         seedLiveOrder(buyer, seller, seedLive(seller), "PAID", T0);             // channel filtered out
 
-        var filter = OrderListFilter.parse("STORE", List.of("PAID", "SHIPPED"),
-                T0.minusDays(1).toString(), T0.plusDays(1).toString());
+        var filter = new OrderListFilter(SalesChannel.STORE, Set.of(OrderStatus.PAID, OrderStatus.SHIPPED),
+                T0.minusDays(1), T0.plusDays(1));
         var page = adapter.searchBySeller(seller, filter, PageRequest.of(0, 20, NEWEST_FIRST));
 
         assertThat(page.getContent()).extracting(Order::getId).containsExactly(storePaidInRange, storeShippedAtFrom);

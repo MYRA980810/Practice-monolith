@@ -27,6 +27,9 @@ public class GlobalExceptionHandler {
     ProblemDetail handleDomain(DomainException e) {
         var detail = ProblemDetail.forStatusAndDetail(e.getStatus(), e.getMessage());
         detail.setType(e.getType());
+        if (e.getCode() != null) {
+            detail.setProperty("code", e.getCode());
+        }
         return detail;
     }
 

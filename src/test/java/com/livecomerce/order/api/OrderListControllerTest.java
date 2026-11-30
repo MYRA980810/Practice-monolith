@@ -74,7 +74,7 @@ class OrderListControllerTest {
     private static final UUID STORE_ID = UUID.randomUUID();
     private static final UUID LIVE_ID  = UUID.randomUUID();
 
-    private static final OrderListFilter NO_FILTER = OrderListFilter.parse(null, null, null, null);
+    private static final OrderListFilter NO_FILTER = OrderListFilterMapper.toFilter(null, null, null, null);
 
     @AfterEach
     void clearSecurityContext() {
@@ -148,7 +148,7 @@ class OrderListControllerTest {
     @Test
     void seller_filtersAndPagingAreForwarded() throws Exception {
         authenticateAs("ROLE_SELLER");
-        var expectedFilter = OrderListFilter.parse("STORE", List.of("PAID", "SHIPPED"), "2026-11-01", "2026-11-30T00:00:00Z");
+        var expectedFilter = OrderListFilterMapper.toFilter("STORE", List.of("PAID", "SHIPPED"), "2026-11-01", "2026-11-30T00:00:00Z");
         when(listOrdersUseCase.listSellerOrders(eq(USER_ID), eq(expectedFilter), any()))
                 .thenReturn(new OrderPage(Page.empty(), Map.of()));
 
@@ -168,7 +168,7 @@ class OrderListControllerTest {
     @Test
     void seller_commaSeparatedStatuses_areAccepted() throws Exception {
         authenticateAs("ROLE_SELLER");
-        var expectedFilter = OrderListFilter.parse(null, List.of("PAID", "SHIPPED"), null, null);
+        var expectedFilter = OrderListFilterMapper.toFilter(null, List.of("PAID", "SHIPPED"), null, null);
         when(listOrdersUseCase.listSellerOrders(eq(USER_ID), eq(expectedFilter), any()))
                 .thenReturn(new OrderPage(Page.empty(), Map.of()));
 
@@ -225,6 +225,20 @@ class OrderListControllerTest {
     }
 
     @Test
+    void seller_unencodedPlusInOffset_returns400HintingAtUrlEncoding() throws Exception {
+        authenticateAs("ROLE_SELLER");
+
+        // "?from=2026-11-01T00:00:00+02:00" sent unencoded reaches the server with a space.
+        mvc.perform(get("/api/seller/orders").param("from", "2026-11-01T00:00:00 02:00"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_ORDER_FILTER"))
+                .andExpect(jsonPath("$.type").value("https://livecomerce.com/errors/invalid-order-filter"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("%2B")));
+
+        verifyNoInteractions(listOrdersUseCase);
+    }
+
+    @Test
     void buyer_cannotListSellerOrders() throws Exception {
         authenticateAs("ROLE_BUYER");
 
@@ -267,7 +281,7 @@ class OrderListControllerTest {
     @Test
     void buyer_isAlwaysThePrincipal_andStatusIsForwarded() throws Exception {
         authenticateAs("ROLE_BUYER");
-        var expectedFilter = OrderListFilter.parse(null, List.of("DELIVERED"), null, null);
+        var expectedFilter = OrderListFilterMapper.toFilter(null, List.of("DELIVERED"), null, null);
         when(listOrdersUseCase.listBuyerOrders(eq(USER_ID), eq(expectedFilter), any()))
                 .thenReturn(new OrderPage(Page.empty(), Map.of()));
 
