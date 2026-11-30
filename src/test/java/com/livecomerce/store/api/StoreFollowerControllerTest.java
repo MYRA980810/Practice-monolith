@@ -28,6 +28,7 @@ import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.Mockito.*;
@@ -71,6 +72,7 @@ class StoreFollowerControllerTest {
 
     private static final UUID USER_ID = UUID.randomUUID();
     private static final UUID STORE_ID = UUID.randomUUID();
+    private static final UUID OWNER_ID = UUID.randomUUID();
 
     @BeforeEach
     void setUpPrincipal() {
@@ -171,5 +173,63 @@ class StoreFollowerControllerTest {
                 .andExpect(jsonPath("$.following").value(false));
 
         verify(getStoreFollowersUseCase, never()).isFollowing(any(), any());
+    }
+
+    // --- Deprecation: every store-follow endpoint points to its seller-follow successor ---
+
+    @Test
+    void followStore_isDeprecated_andLinksToTheOwnersFollowEndpoint() throws Exception {
+        when(getStoreFollowersUseCase.findOwnerId(STORE_ID)).thenReturn(Optional.of(OWNER_ID));
+
+        mvc.perform(post("/api/stores/{storeId}/follow", STORE_ID))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Deprecation", "true"))
+                .andExpect(header().string("Link",
+                        "</api/sellers/" + OWNER_ID + "/follow>; rel=\"successor-version\""));
+    }
+
+    @Test
+    void unfollowStore_isDeprecated_andLinksToTheOwnersFollowEndpoint() throws Exception {
+        when(getStoreFollowersUseCase.findOwnerId(STORE_ID)).thenReturn(Optional.of(OWNER_ID));
+
+        mvc.perform(delete("/api/stores/{storeId}/follow", STORE_ID))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Deprecation", "true"))
+                .andExpect(header().string("Link",
+                        "</api/sellers/" + OWNER_ID + "/follow>; rel=\"successor-version\""));
+    }
+
+    @Test
+    void getFollowerCount_isDeprecated_andLinksToTheOwnersCount() throws Exception {
+        when(getStoreFollowersUseCase.findOwnerId(STORE_ID)).thenReturn(Optional.of(OWNER_ID));
+        when(getStoreFollowersUseCase.getFollowerCount(STORE_ID)).thenReturn(5L);
+
+        mvc.perform(get("/api/stores/{storeId}/followers/count", STORE_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.followerCount").value(5))
+                .andExpect(header().string("Deprecation", "true"))
+                .andExpect(header().string("Link",
+                        "</api/sellers/" + OWNER_ID + "/followers/count>; rel=\"successor-version\""));
+    }
+
+    @Test
+    void isFollowing_isDeprecated_andLinksToTheOwnersStatus() throws Exception {
+        when(getStoreFollowersUseCase.findOwnerId(STORE_ID)).thenReturn(Optional.of(OWNER_ID));
+
+        mvc.perform(get("/api/stores/{storeId}/following", STORE_ID))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Deprecation", "true"))
+                .andExpect(header().string("Link",
+                        "</api/sellers/" + OWNER_ID + "/following>; rel=\"successor-version\""));
+    }
+
+    @Test
+    void deprecatedEndpoint_unknownStore_stillDeprecated_withoutLink() throws Exception {
+        when(getStoreFollowersUseCase.findOwnerId(STORE_ID)).thenReturn(Optional.empty());
+
+        mvc.perform(get("/api/stores/{storeId}/followers/count", STORE_ID))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Deprecation", "true"))
+                .andExpect(header().doesNotExist("Link"));
     }
 }

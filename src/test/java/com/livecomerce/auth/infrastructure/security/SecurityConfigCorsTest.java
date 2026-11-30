@@ -47,6 +47,15 @@ class SecurityConfigCorsTest {
         assertThat(config.getExposedHeaders()).contains("Retry-After");
     }
 
+    /** The deprecated store-follow endpoints announce their seller successor in these headers. */
+    @Test
+    void globalConfiguration_exposesDeprecationAndLink() {
+        var config = configFor("/api/stores/" + java.util.UUID.randomUUID() + "/follow", "https://livecomerce.app");
+
+        assertThat(config).isNotNull();
+        assertThat(config.getExposedHeaders()).contains("Deprecation", "Link");
+    }
+
     @Test
     void globalConfiguration_doesNotAllowTheStreamTicketHeader() {
         var config = configFor("/api/lives/active", "https://livecomerce.app");

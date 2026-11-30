@@ -124,7 +124,9 @@ class SecurityConfig {
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With"));
         // X-Feed-Version: live-feed snapshot version on GET /api/lives/active, read by the frontend.
         // Retry-After: not CORS-safelisted; the back-off of a 503 AUTH_STORE_UNAVAILABLE.
-        config.setExposedHeaders(List.of("Authorization", "X-Feed-Version", HttpHeaders.RETRY_AFTER));
+        // Deprecation + Link: the deprecated store-follow endpoints point to their seller successor.
+        config.setExposedHeaders(List.of("Authorization", "X-Feed-Version", HttpHeaders.RETRY_AFTER,
+                "Deprecation", HttpHeaders.LINK));
 
         var source = new UrlBasedCorsConfigurationSource();
         // First match wins: the stream path must be registered before the global pattern.
