@@ -79,8 +79,16 @@ class SellerFollowControllerTest {
     }
 
     private void loginAsBuyer() {
-        var principal = new UserPrincipal(BUYER_ID, "buyer@test.com", "hash",
-                List.of(new SimpleGrantedAuthority("ROLE_BUYER")), true);
+        login(BUYER_ID, "ROLE_BUYER");
+    }
+
+    private void loginAsSellerOwner() {
+        login(SELLER_ID, "ROLE_SELLER");
+    }
+
+    private void login(UUID userId, String role) {
+        var principal = new UserPrincipal(userId, "user@test.com", "hash",
+                List.of(new SimpleGrantedAuthority(role)), true);
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
     }
@@ -162,8 +170,8 @@ class SellerFollowControllerTest {
     // ── GET /followers (paginated) ──────────────────────────────────────────
 
     @Test
-    void followers_returnsPageOfFollowerCards() throws Exception {
-        loginAsBuyer();
+    void followers_owner_returnsPageOfFollowerCards() throws Exception {
+        loginAsSellerOwner();
         var pageable = PageRequest.of(0, 20);
         when(listSellerFollowsUseCase.listFollowers(eq(SELLER_ID), any(Pageable.class))).thenReturn(new PageImpl<>(
                 List.of(new FollowerView(BUYER_ID, "Bob", null, AT)), pageable, 1));
@@ -179,8 +187,50 @@ class SellerFollowControllerTest {
     }
 
     @Test
-    void followers_unknownSeller_is404() throws Exception {
+    void followers_anotherSeller_is403WithCode() throws Exception {
+        login(UUID.randomUUID(), "ROLE_SELLER");
+
+        mvc.perform(get("/api/sellers/{sellerId}/followers", SELLER_ID))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FOLLOWERS_LIST_FORBIDDEN"));
+
+        verify(listSellerFollowsUseCase, never()).listFollowers(any(), any());
+    }
+
+    @Test
+    void followers_buyer_is403WithCode() throws Exception {
         loginAsBuyer();
+
+        mvc.perform(get("/api/sellers/{sellerId}/followers", SELLER_ID))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FOLLOWERS_LIST_FORBIDDEN"));
+
+        verify(listSellerFollowsUseCase, never()).listFollowers(any(), any());
+    }
+
+    /** Same id as the seller but without the SELLER role (e.g. a stale token): still forbidden. */
+    @Test
+    void followers_sameIdWithoutSellerRole_is403() throws Exception {
+        login(SELLER_ID, "ROLE_BUYER");
+
+        mvc.perform(get("/api/sellers/{sellerId}/followers", SELLER_ID))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FOLLOWERS_LIST_FORBIDDEN"));
+    }
+
+    /** SecurityConfig already answers 401 first (see SellerFollowPermitAllTest); this is the fallback. */
+    @Test
+    void followers_anonymous_is403WithoutLookup() throws Exception {
+        mvc.perform(get("/api/sellers/{sellerId}/followers", SELLER_ID))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FOLLOWERS_LIST_FORBIDDEN"));
+
+        verify(listSellerFollowsUseCase, never()).listFollowers(any(), any());
+    }
+
+    @Test
+    void followers_ownerNoLongerActive_is404() throws Exception {
+        loginAsSellerOwner();
         when(listSellerFollowsUseCase.listFollowers(eq(SELLER_ID), any(Pageable.class)))
                 .thenThrow(new SellerNotFoundException(SELLER_ID));
 
@@ -191,7 +241,7 @@ class SellerFollowControllerTest {
 
     @Test
     void followers_pageSizeIsCapped() throws Exception {
-        loginAsBuyer();
+        loginAsSellerOwner();
         when(listSellerFollowsUseCase.listFollowers(eq(SELLER_ID), any(Pageable.class)))
                 .thenAnswer(inv -> new PageImpl<>(List.of(), inv.getArgument(1), 0));
 

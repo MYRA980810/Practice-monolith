@@ -1,6 +1,7 @@
 package com.livecomerce.seller.api;
 
 import com.livecomerce.seller.SellerFollowApi;
+import com.livecomerce.seller.application.FollowersListForbiddenException;
 import com.livecomerce.seller.application.port.in.ListSellerFollowsUseCase;
 import com.livecomerce.shared.UserPrincipal;
 import lombok.RequiredArgsConstructor;
@@ -67,10 +68,17 @@ public class SellerFollowController {
         return ResponseEntity.ok(new SellerFollowingStatusResponse(following));
     }
 
-    /** Any authenticated user (not permitAll: it lists other users). */
+    /**
+     * Only the seller themself (principal id = {@code sellerId} with role SELLER); anyone else gets
+     * 403 FOLLOWERS_LIST_FORBIDDEN. Anonymous requests are already 401 in SecurityConfig.
+     */
     @GetMapping("/api/sellers/{sellerId}/followers")
     ResponseEntity<Page<FollowerResponse>> followers(
-            @PathVariable UUID sellerId, @PageableDefault(size = 20) Pageable pageable) {
+            @PathVariable UUID sellerId, @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        if (!isTheSeller(principal, sellerId)) {
+            throw new FollowersListForbiddenException();
+        }
         return ResponseEntity.ok(listSellerFollowsUseCase.listFollowers(sellerId, capped(pageable))
                 .map(FollowerResponse::from));
     }
@@ -82,6 +90,12 @@ public class SellerFollowController {
             @PageableDefault(size = 20) Pageable pageable, @AuthenticationPrincipal UserPrincipal principal) {
         return ResponseEntity.ok(listSellerFollowsUseCase.listFollowedSellers(principal.getUserId(), capped(pageable))
                 .map(FollowedSellerResponse::from));
+    }
+
+    private static boolean isTheSeller(UserPrincipal principal, UUID sellerId) {
+        return principal != null
+                && sellerId.equals(principal.getUserId())
+                && principal.getAuthorities().stream().anyMatch(a -> "ROLE_SELLER".equals(a.getAuthority()));
     }
 
     private static Pageable capped(Pageable pageable) {
