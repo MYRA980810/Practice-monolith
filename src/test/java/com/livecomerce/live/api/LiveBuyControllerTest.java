@@ -108,7 +108,13 @@ class LiveBuyControllerTest {
                                 }
                                 """.formatted(LIVE_PRODUCT_ID)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.buyerId").value(BUYER_ID.toString()));
+                .andExpect(jsonPath("$.buyerId").value(BUYER_ID.toString()))
+                .andExpect(jsonPath("$.sellerId").value(SELLER_ID.toString()))
+                .andExpect(jsonPath("$.salesChannel").value("LIVE"))
+                .andExpect(jsonPath("$.productsSubtotal").value(99.00))
+                .andExpect(jsonPath("$.shippingTotal").value(0.00))
+                .andExpect(jsonPath("$.serviceFee").value(0.00))
+                .andExpect(jsonPath("$.total").value(99.00));
     }
 
     @Test
@@ -133,7 +139,10 @@ class LiveBuyControllerTest {
                                 {"shippingAddress": "Calle 123, CDMX"}
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.order.buyerId").value(BUYER_ID.toString()));
+                .andExpect(jsonPath("$.order.buyerId").value(BUYER_ID.toString()))
+                .andExpect(jsonPath("$.order.productsSubtotal").value(99.00))
+                .andExpect(jsonPath("$.order.shippingTotal").value(0.00))
+                .andExpect(jsonPath("$.order.total").value(99.00));
     }
 
     @Test

@@ -12,9 +12,11 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * An order as returned by the API. {@code serviceFee} is the buyer service fee (0 for LIVE orders)
- * and {@code total} what the buyer pays: the items still in the order plus that fee; both are
- * shown to buyer and seller alike. The frozen commission ({@code commissionRate},
+ * An order as returned by the API, with its amount breakdown shown to buyer and seller alike:
+ * {@code productsSubtotal} (non-expired product items), {@code shippingTotal} (non-expired
+ * shipping items), {@code serviceFee} (the buyer service fee actually charged: 0 for LIVE orders,
+ * CANCELLED orders and orders with nothing left to pay) and {@code total}, which always equals
+ * {@code productsSubtotal + shippingTotal + serviceFee}. The frozen commission ({@code commissionRate},
  * {@code commissionAmount}) is the seller's business: it is only filled by {@link #forSeller} and
  * omitted from the JSON otherwise, so buyers never see it.
  */
@@ -27,6 +29,8 @@ public record OrderResponse(
         UUID liveSessionId,
         OrderStatus status,
         String currency,
+        BigDecimal productsSubtotal,
+        BigDecimal shippingTotal,
         BigDecimal serviceFee,
         BigDecimal total,
         String shippingAddress,
@@ -67,17 +71,24 @@ public record OrderResponse(
                 order.getLiveSessionId(),
                 order.getStatus(),
                 order.getCurrency(),
-                order.getBuyerServiceFee(),
+                order.productsSubtotal(),
+                order.shippingTotal(),
+                order.effectiveServiceFee(),
                 order.total(),
                 order.getShippingAddress(),
                 order.getTrackingNumber(),
                 order.getItems().stream()
-                        .map(item -> OrderItemResponse.from(item, imageUrlByProductId.get(item.getProductId())))
+                        .map(item -> OrderItemResponse.from(item, imageUrlFor(item.getProductId(), imageUrlByProductId)))
                         .toList(),
                 order.getCreatedAt(),
                 order.getUpdatedAt(),
                 withCommission ? order.getCommissionRate() : null,
                 withCommission ? order.getCommissionAmount() : null
         );
+    }
+
+    /** A SHIPPING item has no product: immutable maps ({@code Map.of()}) reject a null key. */
+    private static String imageUrlFor(UUID productId, Map<UUID, String> imageUrlByProductId) {
+        return productId == null ? null : imageUrlByProductId.get(productId);
     }
 }
