@@ -260,6 +260,110 @@ class OrderTest {
         assertThat(order.getBuyerServiceFee()).isEqualByComparingTo("2.00");
     }
 
+    // --- amount breakdown: products + shipping + service fee = total ---
+
+    private static void assertBreakdownAddsUpToTotal(Order order) {
+        assertThat(order.productsSubtotal().add(order.shippingTotal()).add(order.effectiveServiceFee()))
+                .isEqualByComparingTo(order.total());
+    }
+
+    @Test
+    void breakdown_ofAStoreOrder_splitsProductsShippingAndServiceFee() {
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
+        order.addItem(UUID.randomUUID(), null, "A", new BigDecimal("100.00"), "MXN", 2, 10, OrderItemType.PRODUCT);
+        order.addItem(UUID.randomUUID(), null, "Hot", new BigDecimal("50.00"), "MXN", 1, 10, OrderItemType.HOT_PRODUCT);
+        order.addItem(null, null, "Envío", new BigDecimal("99.00"), "MXN", 1, 10, OrderItemType.SHIPPING);
+
+        assertThat(order.productsSubtotal()).isEqualTo(new BigDecimal("250.00"));
+        assertThat(order.shippingTotal()).isEqualTo(new BigDecimal("99.00"));
+        assertThat(order.effectiveServiceFee()).isEqualTo(new BigDecimal("2.00"));
+        assertThat(order.total()).isEqualByComparingTo("351.00");
+        assertBreakdownAddsUpToTotal(order);
+    }
+
+    @Test
+    void breakdown_ofALiveOrder_hasNoServiceFee() {
+        var order = Order.openForLive(BUYER_ID, SELLER_ID, LIVE_ID, STORE_ID, "MXN");
+        order.addItem(UUID.randomUUID(), null, "A", new BigDecimal("100.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
+        order.addItem(null, null, "Envío", new BigDecimal("80.00"), "MXN", 1, 10, OrderItemType.SHIPPING);
+
+        assertThat(order.productsSubtotal()).isEqualTo(new BigDecimal("100.00"));
+        assertThat(order.shippingTotal()).isEqualTo(new BigDecimal("80.00"));
+        assertThat(order.effectiveServiceFee()).isEqualTo(new BigDecimal("0.00"));
+        assertThat(order.total()).isEqualByComparingTo("180.00");
+        assertBreakdownAddsUpToTotal(order);
+    }
+
+    @Test
+    void breakdown_leavesOutExpiredItems() {
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
+        var kept = order.addItem(UUID.randomUUID(), null, "Kept", new BigDecimal("150.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
+        var gone = order.addItem(UUID.randomUUID(), null, "Gone", new BigDecimal("999.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
+        var goneShipping = order.addItem(null, null, "Envío", new BigDecimal("99.00"), "MXN", 1, 10, OrderItemType.SHIPPING);
+        order.confirmItemPayment(kept.getId());
+        order.expireReservedItems(gone.getReservedUntil().plusSeconds(1));
+
+        assertThat(goneShipping.getStatus()).isEqualTo(OrderItemStatus.EXPIRED);
+        assertThat(order.productsSubtotal()).isEqualTo(new BigDecimal("150.00"));
+        assertThat(order.shippingTotal()).isEqualTo(new BigDecimal("0.00"));
+        assertThat(order.effectiveServiceFee()).isEqualTo(new BigDecimal("2.00"));
+        assertThat(order.total()).isEqualByComparingTo("152.00");
+        assertBreakdownAddsUpToTotal(order);
+    }
+
+    @Test
+    void breakdown_ofAnAllExpiredOrder_isAllZero_soTheFeeIsNeverShownAlone() {
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
+        order.addItem(UUID.randomUUID(), null, "A", new BigDecimal("100.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
+        order.addItem(null, null, "Envío", new BigDecimal("99.00"), "MXN", 1, 10, OrderItemType.SHIPPING);
+
+        order.expireReservedItems(OffsetDateTime.now().plusMinutes(11));
+
+        assertThat(order.productsSubtotal()).isEqualTo(new BigDecimal("0.00"));
+        assertThat(order.shippingTotal()).isEqualTo(new BigDecimal("0.00"));
+        assertThat(order.effectiveServiceFee()).isEqualTo(new BigDecimal("0.00"));
+        assertThat(order.total()).isEqualByComparingTo("0.00");
+        assertBreakdownAddsUpToTotal(order);
+    }
+
+    @Test
+    void breakdown_ofAnEmptyOrder_isAllZero() {
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
+
+        assertThat(order.productsSubtotal()).isEqualTo(new BigDecimal("0.00"));
+        assertThat(order.shippingTotal()).isEqualTo(new BigDecimal("0.00"));
+        assertThat(order.effectiveServiceFee()).isEqualTo(new BigDecimal("0.00"));
+        assertThat(order.total()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void cancelledOrder_chargesNoServiceFee_butKeepsTheStoredFee() {
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
+        order.addItem(UUID.randomUUID(), null, "Never paid", new BigDecimal("100.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
+
+        order.finalizeWith("Calle 1");
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(order.effectiveServiceFee()).isEqualTo(new BigDecimal("0.00"));
+        assertThat(order.getBuyerServiceFee()).isEqualByComparingTo("2.00");
+        assertThat(order.total()).isEqualByComparingTo("100.00");
+        assertBreakdownAddsUpToTotal(order);
+    }
+
+    @Test
+    void paidStoreOrder_keepsItsServiceFeeThroughShippingAndDelivery() {
+        var order = Order.openForStore(BUYER_ID, SELLER_ID, STORE_ID, "MXN", BuyerServiceFeeFixtures.approved());
+        var item = order.addItem(UUID.randomUUID(), null, "A", new BigDecimal("200.00"), "MXN", 1, 10, OrderItemType.PRODUCT);
+        order.confirmItemPayment(item.getId());
+        order.finalizeWith("Calle 1");
+        order.markShipped("TRACK-1");
+        order.markDelivered();
+
+        assertThat(order.effectiveServiceFee()).isEqualTo(new BigDecimal("2.00"));
+        assertThat(order.total()).isEqualByComparingTo("202.00");
+        assertBreakdownAddsUpToTotal(order);
+    }
+
     private static Order paidLiveOrder(String unitPrice) {
         var order = Order.openForLive(BUYER_ID, SELLER_ID, LIVE_ID, STORE_ID, "MXN");
         var item = order.addItem(UUID.randomUUID(), null, "Playera", new BigDecimal(unitPrice), "MXN", 1, 10, OrderItemType.PRODUCT);

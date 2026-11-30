@@ -482,4 +482,49 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.serviceFee").value(0.00))
                 .andExpect(jsonPath("$.total").value(199.00));
     }
+
+    // --- amount breakdown: productsSubtotal + shippingTotal + serviceFee = total ---
+
+    @Test
+    void getById_storeOrder_exposesTheAmountBreakdown() throws Exception {
+        var order = buildStoreOrder();
+        order.addItem(null, null, "Envío", new BigDecimal("99.00"), "MXN", 1, 10, OrderItemType.SHIPPING);
+        when(getOrderUseCase.getById(ORDER_ID, BUYER_ID)).thenReturn(order);
+
+        mvc.perform(get("/api/orders/{id}", ORDER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.productsSubtotal").value(398.00))
+                .andExpect(jsonPath("$.shippingTotal").value(99.00))
+                .andExpect(jsonPath("$.serviceFee").value(2.00))
+                .andExpect(jsonPath("$.total").value(499.00));
+    }
+
+    @Test
+    void getById_cancelledStoreOrder_showsNoServiceFee() throws Exception {
+        var order = buildStoreOrder();
+        order.finalizeWith("Calle 1");
+        when(getOrderUseCase.getById(ORDER_ID, BUYER_ID)).thenReturn(order);
+
+        mvc.perform(get("/api/orders/{id}", ORDER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.productsSubtotal").value(398.00))
+                .andExpect(jsonPath("$.shippingTotal").value(0.00))
+                .andExpect(jsonPath("$.serviceFee").value(0.00))
+                .andExpect(jsonPath("$.total").value(398.00));
+    }
+
+    @Test
+    void getActive_liveOrder_exposesSellerChannelAndTheAmountBreakdown() throws Exception {
+        when(getOrderUseCase.getActiveOrder(BUYER_ID, LIVE_ID)).thenReturn(Optional.of(buildOrder()));
+
+        mvc.perform(get("/api/orders/active").param("liveSessionId", LIVE_ID.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sellerId").value(SELLER_ID.toString()))
+                .andExpect(jsonPath("$.salesChannel").value("LIVE"))
+                .andExpect(jsonPath("$.productsSubtotal").value(199.00))
+                .andExpect(jsonPath("$.shippingTotal").value(0.00))
+                .andExpect(jsonPath("$.serviceFee").value(0.00))
+                .andExpect(jsonPath("$.total").value(199.00));
+    }
 }

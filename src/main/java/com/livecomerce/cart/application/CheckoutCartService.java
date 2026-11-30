@@ -85,7 +85,7 @@ public class CheckoutCartService implements CheckoutCartUseCase {
         } catch (Exception e) {
             log.error("Unexpected error during checkout for store {}: {}", storeId, e.getMessage(), e);
             StoreCheckoutResult result = new StoreCheckoutResult(
-                    storeId, false, null, null, null, null, List.of(), FAILURE_STORE_CHECKOUT_ERROR);
+                    storeId, false, null, null, null, null, null, null, List.of(), FAILURE_STORE_CHECKOUT_ERROR);
             publishCheckoutCompleted(buyerId, result);
             return result;
         }
@@ -158,7 +158,8 @@ public class CheckoutCartService implements CheckoutCartUseCase {
         }
 
         if (orderLines.isEmpty()) {
-            return new StoreCheckoutResult(storeId, false, null, null, null, null, skipped, FAILURE_ALL_ITEMS_UNAVAILABLE);
+            return new StoreCheckoutResult(storeId, false, null, null, null, null, null, null, skipped,
+                    FAILURE_ALL_ITEMS_UNAVAILABLE);
         }
 
         try {
@@ -168,7 +169,8 @@ public class CheckoutCartService implements CheckoutCartUseCase {
                 cartStorePort.removeLine(buyerId, storeId, line.productId(), line.variantId());
             }
 
-            return new StoreCheckoutResult(storeId, true, placed.orderId(), placed.total(), placed.serviceFee(),
+            return new StoreCheckoutResult(storeId, true, placed.orderId(), placed.total(),
+                    placed.productsSubtotal(), placed.shippingTotal(), placed.serviceFee(),
                     placed.currency(),
                     skipped, null);
         } catch (Exception e) {
@@ -177,7 +179,8 @@ public class CheckoutCartService implements CheckoutCartUseCase {
             for (CartOrderLine line : orderLines) {
                 allSkipped.add(new SkippedLine(line.productId(), line.variantId(), REASON_OUT_OF_STOCK));
             }
-            return new StoreCheckoutResult(storeId, false, null, null, null, null, allSkipped, FAILURE_RESERVATION_FAILED);
+            return new StoreCheckoutResult(storeId, false, null, null, null, null, null, null, allSkipped,
+                    FAILURE_RESERVATION_FAILED);
         }
     }
 }

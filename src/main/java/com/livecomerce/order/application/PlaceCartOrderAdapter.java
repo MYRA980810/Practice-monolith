@@ -37,6 +37,7 @@ class PlaceCartOrderAdapter implements PlaceCartOrderPort {
         Order order = placeCartOrderUseCase.placeOrder(new PlaceCartOrderUseCase.PlaceCartOrderCommand(
                 command.buyerId(), command.storeId(), command.currency(), lines));
 
-        return new PlacedOrder(order.getId(), order.total(), order.getCurrency(), order.getBuyerServiceFee());
+        return new PlacedOrder(order.getId(), order.total(), order.getCurrency(), order.effectiveServiceFee(),
+                order.productsSubtotal(), order.shippingTotal());
     }
 }

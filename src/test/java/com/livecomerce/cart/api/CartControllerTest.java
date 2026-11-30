@@ -318,7 +318,8 @@ class CartControllerTest {
     void checkout_partialSuccess_returns200() throws Exception {
         var skipped = new SkippedLine(UUID.randomUUID(), null, "OUT_OF_STOCK");
         var result = new CheckoutCartUseCase.StoreCheckoutResult(
-                STORE_ID, true, UUID.randomUUID(), new BigDecimal("400.00"), new BigDecimal("2.00"), "MXN", List.of(skipped), null);
+                STORE_ID, true, UUID.randomUUID(), new BigDecimal("400.00"), new BigDecimal("398.00"),
+                new BigDecimal("0.00"), new BigDecimal("2.00"), "MXN", List.of(skipped), null);
         when(checkoutCartUseCase.checkout(any()))
                 .thenReturn(new CheckoutCartUseCase.CheckoutCartResponse(List.of(result)));
 
@@ -331,6 +332,8 @@ class CartControllerTest {
                 .andExpect(jsonPath("$.results[0].succeeded").value(true))
                 .andExpect(jsonPath("$.results[0].serviceFee").value(2.00))
                 .andExpect(jsonPath("$.results[0].total").value(400.00))
+                .andExpect(jsonPath("$.results[0].productsSubtotal").value(398.00))
+                .andExpect(jsonPath("$.results[0].shippingTotal").value(0.00))
                 .andExpect(jsonPath("$.results[0].skippedLines[0].reason").value("OUT_OF_STOCK"));
     }
 
@@ -338,7 +341,7 @@ class CartControllerTest {
     void checkout_totalFailure_stillReturns200() throws Exception {
         var skipped = new SkippedLine(PRODUCT_ID, VARIANT_ID, "OUT_OF_STOCK");
         var result = new CheckoutCartUseCase.StoreCheckoutResult(
-                STORE_ID, false, null, null, null, null, List.of(skipped), "ALL_ITEMS_UNAVAILABLE");
+                STORE_ID, false, null, null, null, null, null, null, List.of(skipped), "ALL_ITEMS_UNAVAILABLE");
         when(checkoutCartUseCase.checkout(any()))
                 .thenReturn(new CheckoutCartUseCase.CheckoutCartResponse(List.of(result)));
 

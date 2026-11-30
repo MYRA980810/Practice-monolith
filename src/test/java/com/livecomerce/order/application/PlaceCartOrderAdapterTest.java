@@ -77,5 +77,7 @@ class PlaceCartOrderAdapterTest {
         assertThat(result.currency()).isEqualTo("MXN");
         assertThat(result.serviceFee()).isEqualByComparingTo("2.00");
         assertThat(result.total()).isEqualByComparingTo("202.00");
+        assertThat(result.productsSubtotal()).isEqualByComparingTo("200.00");
+        assertThat(result.shippingTotal()).isEqualByComparingTo("0.00");
     }
 }

@@ -14,6 +14,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 @Entity
 @Table(name = "orders")
@@ -203,21 +204,56 @@ public class Order implements Persistable<UUID> {
     }
 
     /**
-     * What the buyer pays (or is asked to pay) for this order: every item still in it (RESERVED or
-     * PAID, shipping included; EXPIRED items are gone) plus the {@link #buyerServiceFee}. Once
-     * nothing is left to pay (every item expired) the total is 0: the fee is never charged alone.
+     * What the buyer pays (or is asked to pay) for this order, always
+     * {@link #productsSubtotal()} + {@link #shippingTotal()} + {@link #effectiveServiceFee()}:
+     * every item still in it (RESERVED or PAID, shipping included; EXPIRED items are gone) plus
+     * the service fee actually charged. Once nothing is left to pay (every item expired) the
+     * total is 0: the fee is never charged alone.
      */
     public BigDecimal total() {
-        var billable = items.stream()
-                .filter(i -> i.getStatus() != OrderItemStatus.EXPIRED)
-                .toList();
-        if (billable.isEmpty()) {
+        return productsSubtotal()
+                .add(shippingTotal())
+                .add(effectiveServiceFee())
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * The products still in the order: every non-EXPIRED item that is not
+     * {@link OrderItemType#SHIPPING} (RESERVED or PAID). Unlike {@link #paidSubtotal()} it does
+     * not wait for payment: it is what the buyer is shown under "Productos".
+     */
+    public BigDecimal productsSubtotal() {
+        return billableSubtotal(item -> item.getItemType() != OrderItemType.SHIPPING);
+    }
+
+    /** The shipping still in the order: every non-EXPIRED {@link OrderItemType#SHIPPING} item. */
+    public BigDecimal shippingTotal() {
+        return billableSubtotal(item -> item.getItemType() == OrderItemType.SHIPPING);
+    }
+
+    /**
+     * The service fee the buyer is actually charged, as opposed to the {@link #buyerServiceFee}
+     * frozen when the order was opened (which is never changed). It is 0 when the order is
+     * {@link OrderStatus#CANCELLED} (nothing was bought) or when nothing is left to pay (every
+     * item expired, or no item yet): the fee is never charged alone.
+     */
+    public BigDecimal effectiveServiceFee() {
+        if (status == OrderStatus.CANCELLED || !hasBillableItems()) {
             return NO_SERVICE_FEE;
         }
-        return billable.stream()
+        return buyerServiceFee.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private boolean hasBillableItems() {
+        return items.stream().anyMatch(i -> i.getStatus() != OrderItemStatus.EXPIRED);
+    }
+
+    private BigDecimal billableSubtotal(Predicate<OrderItem> filter) {
+        return items.stream()
+                .filter(i -> i.getStatus() != OrderItemStatus.EXPIRED)
+                .filter(filter)
                 .map(OrderItem::getSubtotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .add(buyerServiceFee)
                 .setScale(2, RoundingMode.HALF_UP);
     }
 

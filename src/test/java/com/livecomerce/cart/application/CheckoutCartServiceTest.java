@@ -68,7 +68,8 @@ class CheckoutCartServiceTest {
                 new CartLineRef(p1, null), info(p1, STORE_A, 10, false),
                 new CartLineRef(p2, null), info(p2, STORE_A, 10, false)));
         var orderId = UUID.randomUUID();
-        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, new BigDecimal("30.00"), "MXN", new BigDecimal("2.00")));
+        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, new BigDecimal("30.00"), "MXN", new BigDecimal("2.00"),
+                new BigDecimal("28.00"), new BigDecimal("0.00")));
 
         var response = sut.checkout(new CheckoutCartCommand(BUYER_ID, List.of(
                 new SelectedItem(STORE_A, p1, null),
@@ -78,6 +79,10 @@ class CheckoutCartServiceTest {
         var result = response.results().get(0);
         assertThat(result.succeeded()).isTrue();
         assertThat(result.orderId()).isEqualTo(orderId);
+        assertThat(result.total()).isEqualByComparingTo("30.00");
+        assertThat(result.productsSubtotal()).isEqualByComparingTo("28.00");
+        assertThat(result.shippingTotal()).isEqualByComparingTo("0.00");
+        assertThat(result.serviceFee()).isEqualByComparingTo("2.00");
         assertThat(result.skippedLines()).isEmpty();
 
         ArgumentCaptor<PlaceCartOrderCommand> captor = ArgumentCaptor.forClass(PlaceCartOrderCommand.class);
@@ -120,7 +125,7 @@ class CheckoutCartServiceTest {
                 new CartLineRef(pA, null), info(pA, STORE_A, 10, false),
                 new CartLineRef(pB, null), info(pB, STORE_B, 2, false))); // pB out of stock: wants 5, only 2 available
         var orderId = UUID.randomUUID();
-        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, BigDecimal.TEN, "MXN", new BigDecimal("2.00")));
+        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, BigDecimal.TEN, "MXN", new BigDecimal("2.00"), new BigDecimal("0.00"), new BigDecimal("0.00")));
 
         var response = sut.checkout(new CheckoutCartCommand(BUYER_ID, List.of(
                 new SelectedItem(STORE_A, pA, null),
@@ -159,8 +164,8 @@ class CheckoutCartServiceTest {
         when(placeCartOrderPort.placeOrder(any())).thenAnswer(inv -> {
             PlaceCartOrderCommand cmd = inv.getArgument(0);
             return cmd.storeId().equals(STORE_A)
-                    ? new PlacedOrder(orderA, new BigDecimal("12.00"), "MXN", new BigDecimal("2.00"))
-                    : new PlacedOrder(orderB, new BigDecimal("32.00"), "MXN", new BigDecimal("2.00"));
+                    ? new PlacedOrder(orderA, new BigDecimal("12.00"), "MXN", new BigDecimal("2.00"), new BigDecimal("0.00"), new BigDecimal("0.00"))
+                    : new PlacedOrder(orderB, new BigDecimal("32.00"), "MXN", new BigDecimal("2.00"), new BigDecimal("0.00"), new BigDecimal("0.00"));
         });
 
         var response = sut.checkout(new CheckoutCartCommand(BUYER_ID, List.of(
@@ -207,7 +212,7 @@ class CheckoutCartServiceTest {
                 new CartLineRef(p1, null), info(p1, STORE_A, 1, false), // wants 4, only 1 available
                 new CartLineRef(p2, null), info(p2, STORE_A, 10, false)));
         var orderId = UUID.randomUUID();
-        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, BigDecimal.TEN, "MXN", new BigDecimal("2.00")));
+        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, BigDecimal.TEN, "MXN", new BigDecimal("2.00"), new BigDecimal("0.00"), new BigDecimal("0.00")));
 
         var response = sut.checkout(new CheckoutCartCommand(BUYER_ID, List.of(
                 new SelectedItem(STORE_A, p1, null),
@@ -240,7 +245,7 @@ class CheckoutCartServiceTest {
                 new CartLineRef(p1, null), info(p1, STORE_A, 10, true), // now live-exclusive
                 new CartLineRef(p2, null), info(p2, STORE_A, 10, false)));
         var orderId = UUID.randomUUID();
-        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, BigDecimal.TEN, "MXN", new BigDecimal("2.00")));
+        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, BigDecimal.TEN, "MXN", new BigDecimal("2.00"), new BigDecimal("0.00"), new BigDecimal("0.00")));
 
         var response = sut.checkout(new CheckoutCartCommand(BUYER_ID, List.of(
                 new SelectedItem(STORE_A, p1, null),
@@ -265,7 +270,7 @@ class CheckoutCartServiceTest {
         when(loadCartProductInfoPort.loadForCart(any())).thenReturn(Map.of(
                 new CartLineRef(p2, null), info(p2, STORE_A, 10, false)));
         var orderId = UUID.randomUUID();
-        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, BigDecimal.TEN, "MXN", new BigDecimal("2.00")));
+        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, BigDecimal.TEN, "MXN", new BigDecimal("2.00"), new BigDecimal("0.00"), new BigDecimal("0.00")));
 
         var response = sut.checkout(new CheckoutCartCommand(BUYER_ID, List.of(
                 new SelectedItem(STORE_A, p1, null),
@@ -304,7 +309,7 @@ class CheckoutCartServiceTest {
         when(loadCartProductInfoPort.loadForCart(any()))
                 .thenReturn(Map.of(new CartLineRef(p1, null), info(p1, STORE_A, 10, false)));
         var orderId = UUID.randomUUID();
-        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, BigDecimal.TEN, "MXN", new BigDecimal("2.00")));
+        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, BigDecimal.TEN, "MXN", new BigDecimal("2.00"), new BigDecimal("0.00"), new BigDecimal("0.00")));
 
         var response = sut.checkout(new CheckoutCartCommand(BUYER_ID, List.of(
                 new SelectedItem(STORE_A, p1, null),
@@ -330,7 +335,7 @@ class CheckoutCartServiceTest {
         when(loadCartProductInfoPort.loadForCart(any()))
                 .thenReturn(Map.of(new CartLineRef(p1, null), info(p1, STORE_A, 10, false)));
         var orderId = UUID.randomUUID();
-        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, BigDecimal.TEN, "MXN", new BigDecimal("2.00")));
+        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, BigDecimal.TEN, "MXN", new BigDecimal("2.00"), new BigDecimal("0.00"), new BigDecimal("0.00")));
 
         var repeatedSelection = java.util.stream.IntStream.range(0, 50)
                 .mapToObj(i -> new SelectedItem(STORE_A, p1, null))
@@ -357,7 +362,7 @@ class CheckoutCartServiceTest {
         when(loadCartProductInfoPort.loadForCart(any()))
                 .thenReturn(Map.of(new CartLineRef(pA, null), info(pA, STORE_A, 10, false)));
         var orderId = UUID.randomUUID();
-        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, BigDecimal.TEN, "MXN", new BigDecimal("2.00")));
+        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, BigDecimal.TEN, "MXN", new BigDecimal("2.00"), new BigDecimal("0.00"), new BigDecimal("0.00")));
 
         var response = sut.checkout(new CheckoutCartCommand(BUYER_ID, List.of(
                 new SelectedItem(STORE_A, pA, null),
@@ -401,7 +406,7 @@ class CheckoutCartServiceTest {
         when(loadCartProductInfoPort.loadForCart(any()))
                 .thenReturn(Map.of(new CartLineRef(p1, null), info(p1, STORE_A, 10, false)));
         var orderId = UUID.randomUUID();
-        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, new BigDecimal("10.00"), "MXN", new BigDecimal("2.00")));
+        when(placeCartOrderPort.placeOrder(any())).thenReturn(new PlacedOrder(orderId, new BigDecimal("10.00"), "MXN", new BigDecimal("2.00"), new BigDecimal("0.00"), new BigDecimal("0.00")));
 
         sut.checkout(new CheckoutCartCommand(BUYER_ID, List.of(new SelectedItem(STORE_A, p1, null))));
 

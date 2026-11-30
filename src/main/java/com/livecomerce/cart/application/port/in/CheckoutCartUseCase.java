@@ -31,14 +31,17 @@ public interface CheckoutCartUseCase {
      * placed; a store result is only ever {@code succeeded = false} when
      * zero of its selected items could be ordered (no Order is created in
      * that case), with a non-null {@code failureReason}. On success
-     * {@code total} is what the buyer pays for that store's order, including
-     * its {@code serviceFee}; both are null on failure.
+     * {@code total} is what the buyer pays for that store's order, always
+     * {@code productsSubtotal + shippingTotal + serviceFee}; all four are
+     * null on failure.
      */
     record StoreCheckoutResult(
             UUID storeId,
             boolean succeeded,
             UUID orderId,
             BigDecimal total,
+            BigDecimal productsSubtotal,
+            BigDecimal shippingTotal,
             BigDecimal serviceFee,
             String currency,
             List<SkippedLine> skippedLines,
