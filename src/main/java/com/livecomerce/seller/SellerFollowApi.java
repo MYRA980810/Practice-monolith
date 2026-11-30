@@ -21,6 +21,15 @@ public interface SellerFollowApi {
      */
     void follow(UUID followerId, UUID sellerId);
 
+    /**
+     * Like {@link #follow} but never fails on the seller: an unknown or inactive seller, or a
+     * self-follow, is a no-op returning false. For the deprecated store-follow endpoint, whose
+     * contract never had those errors.
+     *
+     * @return true when the seller is followable (the follow now exists), false when nothing was done
+     */
+    boolean tryFollow(UUID followerId, UUID sellerId);
+
     /** Idempotent: unfollowing a seller that is not followed (or unknown) is a no-op. */
     void unfollow(UUID followerId, UUID sellerId);
 

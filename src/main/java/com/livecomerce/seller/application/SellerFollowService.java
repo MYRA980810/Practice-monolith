@@ -45,6 +45,15 @@ public class SellerFollowService implements SellerFollowApi, ListSellerFollowsUs
     }
 
     @Override
+    public boolean tryFollow(UUID followerId, UUID sellerId) {
+        if (followerId.equals(sellerId) || identityPort.loadSeller(sellerId).isEmpty()) {
+            return false;
+        }
+        followPort.followIfAbsent(followerId, sellerId);
+        return true;
+    }
+
+    @Override
     public void unfollow(UUID followerId, UUID sellerId) {
         followPort.unfollow(followerId, sellerId);
     }

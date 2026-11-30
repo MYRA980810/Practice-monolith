@@ -72,6 +72,33 @@ class SellerFollowServiceTest {
         verifyNoInteractions(identityPort, followPort);
     }
 
+    // ── tryFollow (deprecated store endpoint: never fails on the seller) ────
+
+    @Test
+    void tryFollow_activeSeller_followsAndReportsTrue() {
+        when(identityPort.loadSeller(SELLER_ID)).thenReturn(Optional.of(new SellerIdentity("Jane", null)));
+
+        assertThat(service.tryFollow(BUYER_ID, SELLER_ID)).isTrue();
+
+        verify(followPort).followIfAbsent(BUYER_ID, SELLER_ID);
+    }
+
+    @Test
+    void tryFollow_ownerNotAnActiveSeller_isNoOp_returningFalse() {
+        when(identityPort.loadSeller(SELLER_ID)).thenReturn(Optional.empty());
+
+        assertThat(service.tryFollow(BUYER_ID, SELLER_ID)).isFalse();
+
+        verify(followPort, never()).followIfAbsent(any(), any());
+    }
+
+    @Test
+    void tryFollow_self_isNoOp_returningFalse() {
+        assertThat(service.tryFollow(SELLER_ID, SELLER_ID)).isFalse();
+
+        verifyNoInteractions(identityPort, followPort);
+    }
+
     // ── unfollow ────────────────────────────────────────────────────────────
 
     @Test

@@ -29,13 +29,18 @@ public class GetStoreFollowersService implements GetStoreFollowersUseCase {
     private final SellerFollowApi sellerFollowApi;
 
     @Override
-    public long getFollowerCount(UUID storeId) {
-        return findOwnerId(storeId).map(sellerFollowApi::countFollowers).orElse(0L);
+    public StoreFollowerCount getFollowerCount(UUID storeId) {
+        return findOwnerId(storeId)
+                .map(ownerId -> new StoreFollowerCount(ownerId, sellerFollowApi.countFollowers(ownerId)))
+                .orElse(new StoreFollowerCount(null, 0L));
     }
 
     @Override
-    public boolean isFollowing(UUID storeId, UUID userId) {
-        return findOwnerId(storeId).map(ownerId -> sellerFollowApi.isFollowing(userId, ownerId)).orElse(false);
+    public StoreFollowingStatus getFollowingStatus(UUID storeId, UUID userId) {
+        return findOwnerId(storeId)
+                .map(ownerId -> new StoreFollowingStatus(ownerId,
+                        userId != null && sellerFollowApi.isFollowing(userId, ownerId)))
+                .orElse(new StoreFollowingStatus(null, false));
     }
 
     @Override
@@ -58,8 +63,7 @@ public class GetStoreFollowersService implements GetStoreFollowersUseCase {
         return counts;
     }
 
-    @Override
-    public Optional<UUID> findOwnerId(UUID storeId) {
+    private Optional<UUID> findOwnerId(UUID storeId) {
         return loadStorePort.loadById(storeId).map(Store::getUserId);
     }
 }

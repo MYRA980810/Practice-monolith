@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -30,12 +31,12 @@ class UnfollowStoreServiceTest {
     private static final UUID USER_ID  = UUID.randomUUID();
 
     @Test
-    void unfollow_unfollowsTheOwner_evenIfTheStoreIsInactive() {
+    void unfollow_unfollowsTheOwner_evenIfTheStoreIsInactive_andReturnsTheOwner() {
         var store = Store.create(OWNER_ID, "Tienda", "tienda", null, null);
         store.deactivate();
         when(loadStorePort.loadById(STORE_ID)).thenReturn(Optional.of(store));
 
-        service.unfollow(STORE_ID, USER_ID);
+        assertThat(service.unfollow(STORE_ID, USER_ID)).contains(OWNER_ID);
 
         verify(sellerFollowApi).unfollow(USER_ID, OWNER_ID);
     }
@@ -44,7 +45,7 @@ class UnfollowStoreServiceTest {
     void unfollow_unknownStore_isNoOp() {
         when(loadStorePort.loadById(STORE_ID)).thenReturn(Optional.empty());
 
-        service.unfollow(STORE_ID, USER_ID);
+        assertThat(service.unfollow(STORE_ID, USER_ID)).isEmpty();
 
         verifyNoInteractions(sellerFollowApi);
     }

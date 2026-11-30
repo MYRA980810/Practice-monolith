@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -23,9 +24,9 @@ public class UnfollowStoreService implements UnfollowStoreUseCase {
     private final SellerFollowApi sellerFollowApi;
 
     @Override
-    public void unfollow(UUID storeId, UUID userId) {
-        loadStorePort.loadById(storeId)
-                .map(Store::getUserId)
-                .ifPresent(ownerId -> sellerFollowApi.unfollow(userId, ownerId));
+    public Optional<UUID> unfollow(UUID storeId, UUID userId) {
+        var ownerId = loadStorePort.loadById(storeId).map(Store::getUserId);
+        ownerId.ifPresent(owner -> sellerFollowApi.unfollow(userId, owner));
+        return ownerId;
     }
 }

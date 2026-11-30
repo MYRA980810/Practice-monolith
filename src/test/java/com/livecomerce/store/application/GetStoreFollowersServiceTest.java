@@ -1,6 +1,8 @@
 package com.livecomerce.store.application;
 
 import com.livecomerce.seller.SellerFollowApi;
+import com.livecomerce.store.application.port.in.GetStoreFollowersUseCase.StoreFollowerCount;
+import com.livecomerce.store.application.port.in.GetStoreFollowersUseCase.StoreFollowingStatus;
 import com.livecomerce.store.application.port.out.LoadStorePort;
 import com.livecomerce.store.domain.Store;
 import org.junit.jupiter.api.Test;
@@ -16,10 +18,12 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** Store follower numbers are the owner's seller-follow numbers. */
+/** Store follower numbers are the owner's seller-follow numbers; the store is loaded once. */
 @ExtendWith(MockitoExtension.class)
 class GetStoreFollowersServiceTest {
 
@@ -34,36 +38,48 @@ class GetStoreFollowersServiceTest {
     private final Store store = Store.create(OWNER_ID, "Tienda", "tienda", null, null);
 
     @Test
-    void getFollowerCount_isTheOwnersFollowerCount() {
+    void getFollowerCount_isTheOwnersFollowerCount_withTheOwner() {
         when(loadStorePort.loadById(store.getId())).thenReturn(Optional.of(store));
         when(sellerFollowApi.countFollowers(OWNER_ID)).thenReturn(42L);
 
-        assertThat(service.getFollowerCount(store.getId())).isEqualTo(42L);
+        assertThat(service.getFollowerCount(store.getId())).isEqualTo(new StoreFollowerCount(OWNER_ID, 42L));
+        verify(loadStorePort, times(1)).loadById(store.getId());
     }
 
     @Test
-    void getFollowerCount_unknownStore_isZero() {
+    void getFollowerCount_unknownStore_isZero_withoutOwner() {
         var unknown = UUID.randomUUID();
         when(loadStorePort.loadById(unknown)).thenReturn(Optional.empty());
 
-        assertThat(service.getFollowerCount(unknown)).isZero();
+        assertThat(service.getFollowerCount(unknown)).isEqualTo(new StoreFollowerCount(null, 0L));
         verifyNoInteractions(sellerFollowApi);
     }
 
     @Test
-    void isFollowing_isWhetherTheUserFollowsTheOwner() {
+    void getFollowingStatus_isWhetherTheUserFollowsTheOwner() {
         when(loadStorePort.loadById(store.getId())).thenReturn(Optional.of(store));
         when(sellerFollowApi.isFollowing(USER_ID, OWNER_ID)).thenReturn(true);
 
-        assertThat(service.isFollowing(store.getId(), USER_ID)).isTrue();
+        assertThat(service.getFollowingStatus(store.getId(), USER_ID))
+                .isEqualTo(new StoreFollowingStatus(OWNER_ID, true));
+        verify(loadStorePort, times(1)).loadById(store.getId());
     }
 
     @Test
-    void isFollowing_unknownStore_isFalse() {
+    void getFollowingStatus_anonymous_isFalse_withoutAskingTheSellerModule() {
+        when(loadStorePort.loadById(store.getId())).thenReturn(Optional.of(store));
+
+        assertThat(service.getFollowingStatus(store.getId(), null))
+                .isEqualTo(new StoreFollowingStatus(OWNER_ID, false));
+        verifyNoInteractions(sellerFollowApi);
+    }
+
+    @Test
+    void getFollowingStatus_unknownStore_isFalse_withoutOwner() {
         var unknown = UUID.randomUUID();
         when(loadStorePort.loadById(unknown)).thenReturn(Optional.empty());
 
-        assertThat(service.isFollowing(unknown, USER_ID)).isFalse();
+        assertThat(service.getFollowingStatus(unknown, USER_ID)).isEqualTo(new StoreFollowingStatus(null, false));
         verifyNoInteractions(sellerFollowApi);
     }
 
@@ -85,12 +101,5 @@ class GetStoreFollowersServiceTest {
         assertThat(service.getFollowerCounts(Set.of())).isEmpty();
 
         verifyNoInteractions(loadStorePort, sellerFollowApi);
-    }
-
-    @Test
-    void findOwnerId_isTheStoresUser() {
-        when(loadStorePort.loadById(store.getId())).thenReturn(Optional.of(store));
-
-        assertThat(service.findOwnerId(store.getId())).contains(OWNER_ID);
     }
 }
