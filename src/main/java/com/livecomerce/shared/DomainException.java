@@ -13,4 +13,9 @@ public abstract class DomainException extends RuntimeException {
     public abstract URI getType();
 
     public abstract HttpStatus getStatus();
+
+    /** Optional machine-readable error code, exposed as the problem's {@code code} property. */
+    public String getCode() {
+        return null;
+    }
 }
