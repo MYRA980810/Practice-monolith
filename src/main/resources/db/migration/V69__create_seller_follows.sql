@@ -17,6 +17,14 @@ CREATE INDEX idx_seller_follows_seller_created_at
 
 -- Backfill: following a store becomes following its owner. A user who owned the store they
 -- followed is skipped; the earliest follow time is kept.
+--
+-- DEPLOY WINDOW: during a rolling deploy, instances still running the previous release keep
+-- writing new follows to store_followers after this migration ran; those rows are not copied
+-- here and there is deliberately no runtime dual-write. The later cleanup migration that drops
+-- store_followers MUST FIRST re-run the block below verbatim (it is idempotent: existing pairs
+-- are left untouched), and only then DROP TABLE store_followers. V69MigrationBackfillTest
+-- re-runs this exact block, so keep the markers.
+-- BEGIN reusable backfill
 INSERT INTO seller_follows (follower_id, seller_id, created_at)
 SELECT sf.user_id, s.user_id, MIN(sf.created_at)
 FROM store_followers sf
@@ -24,3 +32,4 @@ JOIN stores s ON s.id = sf.store_id
 WHERE sf.user_id <> s.user_id
 GROUP BY sf.user_id, s.user_id
 ON CONFLICT DO NOTHING;
+-- END reusable backfill
