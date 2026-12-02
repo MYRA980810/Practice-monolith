@@ -125,4 +125,17 @@ class ListSellerReviewsServiceTest {
         assertThat(view.salesChannel()).isEqualTo(SalesChannel.STORE);
         assertThat(view.purchasedInLiveTitle()).isNull();
     }
+
+    @Test
+    void listBySeller_whenOriginsAreUnavailable_stillReturnsThePageWithNullOrigins() {
+        var review = buildReview(STORE_ID, true);
+        when(reviewPersistencePort.findBySellerId(eq(SELLER_ID), any())).thenReturn(new PageImpl<>(List.of(review)));
+        when(purchaseOriginResolver.resolve(List.of(review))).thenReturn(Map.of()); // the resolver degraded
+
+        var view = service.listBySeller(SELLER_ID, PageRequest.of(0, 20)).getContent().getFirst();
+
+        assertThat(view.salesChannel()).isNull();
+        assertThat(view.purchasedInLiveTitle()).isNull();
+        assertThat(view.overallRating()).isEqualTo(new BigDecimal("5.0"));
+    }
 }

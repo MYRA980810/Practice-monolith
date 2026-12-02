@@ -6,9 +6,10 @@ import com.livecomerce.order.LoadOrderSaleOriginsPort.SaleOrigin;
 import com.livecomerce.review.application.PurchaseOriginResolver.PurchaseOrigin;
 import com.livecomerce.review.application.query.SalesChannel;
 import com.livecomerce.review.domain.Review;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -30,7 +31,14 @@ class PurchaseOriginResolverTest {
     @Mock LoadOrderSaleOriginsPort saleOriginsPort;
     @Mock LoadLiveTitlesPort liveTitlesPort;
 
-    @InjectMocks PurchaseOriginResolver resolver;
+    SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+
+    PurchaseOriginResolver resolver;
+
+    @BeforeEach
+    void setUp() {
+        resolver = new PurchaseOriginResolver(saleOriginsPort, liveTitlesPort, meterRegistry);
+    }
 
     private static final UUID SELLER_ID = UUID.randomUUID();
 
@@ -82,6 +90,54 @@ class PurchaseOriginResolverTest {
         var origins = resolver.resolve(List.of(review(liveOrder)));
 
         assertThat(origins).containsEntry(liveOrder, new PurchaseOrigin(SalesChannel.LIVE, null));
+    }
+
+    @Test
+    void resolve_orderLookupFailure_degradesToNoOriginsAndNeverQueriesLives() {
+        var liveOrder = UUID.randomUUID();
+        when(saleOriginsPort.loadSaleOrigins(any())).thenThrow(new IllegalStateException("db down"));
+
+        var origins = resolver.resolve(List.of(review(liveOrder)));
+
+        assertThat(origins).isEmpty();
+        verifyNoInteractions(liveTitlesPort);
+        assertThat(degraded("salesChannel")).isEqualTo(1);
+        assertThat(degraded("purchasedInLiveTitle")).isEqualTo(1);
+    }
+
+    @Test
+    void resolve_liveLookupFailure_keepsTheChannelsWithNullTitles() {
+        var liveOrder = UUID.randomUUID();
+        var storeOrder = UUID.randomUUID();
+        var liveId = UUID.randomUUID();
+        when(saleOriginsPort.loadSaleOrigins(Set.of(liveOrder, storeOrder))).thenReturn(Map.of(
+                liveOrder, new SaleOrigin(SaleOrigin.Channel.LIVE, liveId),
+                storeOrder, new SaleOrigin(SaleOrigin.Channel.STORE, null)));
+        when(liveTitlesPort.loadTitles(Set.of(liveId))).thenThrow(new IllegalStateException("db down"));
+
+        var origins = resolver.resolve(List.of(review(liveOrder), review(storeOrder)));
+
+        assertThat(origins).containsExactlyInAnyOrderEntriesOf(Map.of(
+                liveOrder, new PurchaseOrigin(SalesChannel.LIVE, null),
+                storeOrder, new PurchaseOrigin(SalesChannel.STORE, null)));
+        assertThat(degraded("purchasedInLiveTitle")).isEqualTo(1);
+        assertThat(degraded("salesChannel")).isZero();
+    }
+
+    @Test
+    void resolve_success_countsNothingDegraded() {
+        var storeOrder = UUID.randomUUID();
+        when(saleOriginsPort.loadSaleOrigins(Set.of(storeOrder)))
+                .thenReturn(Map.of(storeOrder, new SaleOrigin(SaleOrigin.Channel.STORE, null)));
+
+        resolver.resolve(List.of(review(storeOrder)));
+
+        assertThat(meterRegistry.find(PurchaseOriginResolver.DEGRADED_FIELD_METRIC).counters()).isEmpty();
+    }
+
+    private double degraded(String field) {
+        var counter = meterRegistry.find(PurchaseOriginResolver.DEGRADED_FIELD_METRIC).tag("field", field).counter();
+        return counter == null ? 0 : counter.count();
     }
 
     @Test
