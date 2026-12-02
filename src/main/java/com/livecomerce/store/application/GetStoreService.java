@@ -24,7 +24,9 @@ public class GetStoreService implements GetStoreUseCase {
 
     @Override
     public Store getBySlug(String slug) {
+        // A suspended store is under moderation: publicly indistinguishable from an unknown slug.
         return loadStorePort.loadBySlug(slug)
+                .filter(store -> !store.isSuspended())
                 .orElseThrow(() -> new StoreNotFoundException(slug));
     }
 

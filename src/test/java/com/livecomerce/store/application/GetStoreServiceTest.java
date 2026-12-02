@@ -2,6 +2,7 @@ package com.livecomerce.store.application;
 
 import com.livecomerce.store.application.port.out.LoadStorePort;
 import com.livecomerce.store.domain.Store;
+import com.livecomerce.store.domain.SuspensionReason;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -59,5 +60,36 @@ class GetStoreServiceTest {
 
         assertThatThrownBy(() -> service.getBySlug("no-existe"))
                 .isInstanceOf(StoreNotFoundException.class);
+    }
+
+    @Test
+    void getBySlug_whenStoreIsTemporarilyClosed_returnsItWithItsClosedState() {
+        var store = Store.create(USER_ID, "Mi Tienda", "mi-tienda", null, null);
+        store.closeTemporarily();
+        when(loadStorePort.loadBySlug("mi-tienda")).thenReturn(Optional.of(store));
+
+        var result = service.getBySlug("mi-tienda");
+
+        assertThat(result.isTemporarilyClosed()).isTrue();
+        assertThat(result.isOpenForSales()).isFalse();
+    }
+
+    @Test
+    void getBySlug_whenStoreIsSuspended_throwsStoreNotFoundException() {
+        var store = Store.create(USER_ID, "Mi Tienda", "mi-tienda", null, null);
+        store.suspend(SuspensionReason.POLICY_VIOLATION);
+        when(loadStorePort.loadBySlug("mi-tienda")).thenReturn(Optional.of(store));
+
+        assertThatThrownBy(() -> service.getBySlug("mi-tienda"))
+                .isInstanceOf(StoreNotFoundException.class);
+    }
+
+    @Test
+    void getByUserId_whenStoreIsSuspended_stillReturnsItToItsOwner() {
+        var store = Store.create(USER_ID, "Mi Tienda", "mi-tienda", null, null);
+        store.suspend(SuspensionReason.POLICY_VIOLATION);
+        when(loadStorePort.loadByUserId(USER_ID)).thenReturn(Optional.of(store));
+
+        assertThat(service.getByUserId(USER_ID).isSuspended()).isTrue();
     }
 }

@@ -5,6 +5,11 @@ import com.livecomerce.store.domain.Store;
 
 import java.util.UUID;
 
+/**
+ * A store card (listing) and the public store page ({@code GET /api/stores/{slug}}).
+ * {@code openForSales} is false while the store is temporarily closed (or deactivated);
+ * {@code temporarilyClosed} tells the temporary closure apart.
+ */
 public record StoreCardResponse(
         UUID id,
         String name,
@@ -16,7 +21,9 @@ public record StoreCardResponse(
         Integer rankingPosition,
         long followerCount,
         boolean liveNow,
-        StoreCategoryResponse category
+        StoreCategoryResponse category,
+        boolean openForSales,
+        boolean temporarilyClosed
 ) {
     public static StoreCardResponse from(Store store, StoreRatingSummary rating, Integer rankingPosition,
                                          Long followerCount, boolean liveNow, StoreCategoryResponse category) {
@@ -31,7 +38,9 @@ public record StoreCardResponse(
                 rankingPosition,
                 followerCount != null ? followerCount : 0L,
                 liveNow,
-                category
+                category,
+                store.isOpenForSales(),
+                store.isTemporarilyClosed()
         );
     }
 }
