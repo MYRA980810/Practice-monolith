@@ -1,4 +1,4 @@
-package com.livecomerce.store.domain;
+package com.livecomerce.seller.domain;
 
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
@@ -10,8 +10,8 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @EqualsAndHashCode
-public class StoreFollowerId implements Serializable {
+public class SellerFollowId implements Serializable {
 
-    private UUID storeId;
-    private UUID userId;
+    private UUID followerId;
+    private UUID sellerId;
 }

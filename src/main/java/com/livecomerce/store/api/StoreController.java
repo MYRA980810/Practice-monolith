@@ -23,6 +23,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -183,40 +184,66 @@ public class StoreController {
         return ResponseEntity.noContent().build();
     }
 
+    // Deprecated store-follow endpoints (one release): buyers follow the seller account. Each one
+    // delegates to the store owner's seller follow, keeps its old request/response shape, and
+    // answers with "Deprecation: true" plus a Link to its /api/sellers/{sellerId} successor. The
+    // use case resolves the owner once (one store load) and returns it for the Link.
+
+    /** @deprecated use {@code POST /api/sellers/{sellerId}/follow}. */
+    @Deprecated
     @PostMapping("/{storeId}/follow")
     @PreAuthorize("hasRole('BUYER')")
     ResponseEntity<Void> followStore(
             @PathVariable UUID storeId,
             @AuthenticationPrincipal UserPrincipal principal) {
-        followStoreUseCase.follow(storeId, principal.getUserId());
-        return ResponseEntity.noContent().build();
+        var ownerId = followStoreUseCase.follow(storeId, principal.getUserId());
+        return deprecated(ResponseEntity.status(HttpStatus.NO_CONTENT), ownerId, "/follow").build();
     }
 
+    /** @deprecated use {@code DELETE /api/sellers/{sellerId}/follow}. */
+    @Deprecated
     @DeleteMapping("/{storeId}/follow")
     @PreAuthorize("hasRole('BUYER')")
     ResponseEntity<Void> unfollowStore(
             @PathVariable UUID storeId,
             @AuthenticationPrincipal UserPrincipal principal) {
-        unfollowStoreUseCase.unfollow(storeId, principal.getUserId());
-        return ResponseEntity.noContent().build();
+        var ownerId = unfollowStoreUseCase.unfollow(storeId, principal.getUserId()).orElse(null);
+        return deprecated(ResponseEntity.status(HttpStatus.NO_CONTENT), ownerId, "/follow").build();
     }
 
+    /** @deprecated use {@code GET /api/sellers/{sellerId}/followers/count}. */
+    @Deprecated
     @GetMapping("/{storeId}/followers/count")
     ResponseEntity<FollowerCountResponse> getFollowerCount(@PathVariable UUID storeId) {
-        long count = getStoreFollowersUseCase.getFollowerCount(storeId);
-        return ResponseEntity.ok(new FollowerCountResponse(count));
+        var count = getStoreFollowersUseCase.getFollowerCount(storeId);
+        return deprecated(ResponseEntity.ok(), count.ownerId(), "/followers/count")
+                .body(new FollowerCountResponse(count.followerCount()));
     }
 
-    // No @PreAuthorize here: the route is permitAll (see SecurityConfig) so an anonymous
-    // visitor's store card doesn't 401. Still requires auth for a real answer — principal
-    // is null for anonymous requests, in which case we degrade to "not following" instead
-    // of dereferencing a null userId.
+    /**
+     * @deprecated use {@code GET /api/sellers/{sellerId}/following}.
+     * <p>
+     * No @PreAuthorize here: the route is permitAll (see SecurityConfig) so an anonymous
+     * visitor's store card doesn't 401. The principal is null for anonymous requests, which
+     * the use case answers with "not following".
+     */
+    @Deprecated
     @GetMapping("/{storeId}/following")
     ResponseEntity<FollowingStatusResponse> isFollowing(
             @PathVariable UUID storeId,
             @AuthenticationPrincipal UserPrincipal principal) {
-        boolean following = principal != null && getStoreFollowersUseCase.isFollowing(storeId, principal.getUserId());
-        return ResponseEntity.ok(new FollowingStatusResponse(following));
+        var status = getStoreFollowersUseCase.getFollowingStatus(storeId, principal == null ? null : principal.getUserId());
+        return deprecated(ResponseEntity.ok(), status.ownerId(), "/following")
+                .body(new FollowingStatusResponse(status.following()));
+    }
+
+    /** {@code ownerId} null (unknown store): no Link, there is no owner to point to. */
+    private static ResponseEntity.BodyBuilder deprecated(ResponseEntity.BodyBuilder response, UUID ownerId, String sellerPath) {
+        response.header("Deprecation", "true");
+        if (ownerId != null) {
+            response.header(HttpHeaders.LINK, "</api/sellers/" + ownerId + sellerPath + ">; rel=\"successor-version\"");
+        }
+        return response;
     }
 
     // Each store-card enrichment loader is isolated with its own try/catch (mirrors

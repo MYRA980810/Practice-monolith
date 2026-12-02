@@ -6,6 +6,7 @@ import com.livecomerce.live.application.port.in.StartLiveUseCase.StartLiveComman
 import com.livecomerce.live.application.port.out.AgoraTokenPort;
 import com.livecomerce.live.application.port.out.ChatRoomPort;
 import com.livecomerce.live.application.port.out.LoadLivePort;
+import com.livecomerce.live.application.port.out.LoadSellerFollowerIdsPort;
 import com.livecomerce.live.application.port.out.LoadLiveSubscriptionPort;
 import com.livecomerce.live.application.port.out.SaveLivePort;
 import com.livecomerce.live.application.port.out.SaveLiveSubscriptionPort;
@@ -48,6 +49,7 @@ class StartLiveServiceTest {
     @Mock ProfileCompletionPort       profileCompletionPort;
     @Mock SellerIvsChannelPort        sellerIvsChannelPort;
     @Mock ChatRoomPort                chatRoomPort;
+    @Mock LoadSellerFollowerIdsPort   loadSellerFollowerIdsPort;
     @InjectMocks StartLiveService sut;
 
     private static final UUID SELLER_ID = UUID.randomUUID();
@@ -344,6 +346,47 @@ class StartLiveServiceTest {
         verify(eventPublisher).publishEvent(captor.capture());
         assertThat(captor.getValue().subscriberIds()).isEmpty();
         verify(saveLiveSubscriptionPort).deleteAllByLiveId(live.getId());
+    }
+
+    @Test
+    void startLive_recipientsAreSubscribersPlusSellerFollowers_deduplicated_withoutTheSeller() {
+        var live = scheduledLive();
+        var subscriberOnly = UUID.randomUUID();
+        var both           = UUID.randomUUID();
+        var followerOnly   = UUID.randomUUID();
+        when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
+        when(agoraTokenPort.generateRtcToken(anyString(), anyString(), anyInt())).thenReturn("token");
+        when(saveLivePort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(loadLiveSubscriptionPort.loadSubscriberIdsByLiveId(live.getId()))
+                .thenReturn(List.of(subscriberOnly, both));
+        when(loadSellerFollowerIdsPort.loadFollowerIds(SELLER_ID))
+                .thenReturn(List.of(both, followerOnly, SELLER_ID));
+
+        sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID, "uid-1"));
+
+        var captor = ArgumentCaptor.forClass(LiveStartedEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().subscriberIds())
+                .containsExactlyInAnyOrder(subscriberOnly, both, followerOnly)
+                .doesNotHaveDuplicates()
+                .doesNotContain(SELLER_ID);
+    }
+
+    @Test
+    void startLive_followersOnly_areNotified() {
+        var live = scheduledLive();
+        var follower = UUID.randomUUID();
+        when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
+        when(agoraTokenPort.generateRtcToken(anyString(), anyString(), anyInt())).thenReturn("token");
+        when(saveLivePort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(loadLiveSubscriptionPort.loadSubscriberIdsByLiveId(live.getId())).thenReturn(List.of());
+        when(loadSellerFollowerIdsPort.loadFollowerIds(SELLER_ID)).thenReturn(List.of(follower));
+
+        sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID, "uid-1"));
+
+        var captor = ArgumentCaptor.forClass(LiveStartedEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().subscriberIds()).containsExactly(follower);
     }
 
     @Test

@@ -98,7 +98,8 @@ class StoreFollowerPermitAllTest {
 
     @Test
     void followerCount_withNoJwt_isNotRejectedWith401() throws Exception {
-        when(getStoreFollowersUseCase.getFollowerCount(STORE_ID)).thenReturn(3L);
+        when(getStoreFollowersUseCase.getFollowerCount(STORE_ID))
+                .thenReturn(new GetStoreFollowersUseCase.StoreFollowerCount(UUID.randomUUID(), 3L));
 
         mvc.perform(get("/api/stores/{storeId}/followers/count", STORE_ID))
                 .andExpect(status().isOk())
@@ -106,11 +107,15 @@ class StoreFollowerPermitAllTest {
     }
 
     @Test
-    void isFollowing_withNoJwt_isNotRejectedWith401_andReturnsFalse() throws Exception {
+    void isFollowing_withNoJwt_isNotRejectedWith401_andAsksWithoutAUser() throws Exception {
+        when(getStoreFollowersUseCase.getFollowingStatus(STORE_ID, null))
+                .thenReturn(new GetStoreFollowersUseCase.StoreFollowingStatus(UUID.randomUUID(), false));
+
         mvc.perform(get("/api/stores/{storeId}/following", STORE_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.following").value(false));
 
-        verify(getStoreFollowersUseCase, never()).isFollowing(any(), any());
+        verify(getStoreFollowersUseCase).getFollowingStatus(STORE_ID, null);
+        verify(getStoreFollowersUseCase, never()).getFollowingStatus(any(), org.mockito.ArgumentMatchers.notNull());
     }
 }
