@@ -30,4 +30,12 @@ public record ReviewView(
         String purchasedInLiveTitle
 ) {
     public record ProductRatingInfo(UUID productId, int rating) {}
+
+    /** A copy with where the order was bought (resolved after the page itself was loaded). */
+    public ReviewView withOrigin(SalesChannel salesChannel, String purchasedInLiveTitle) {
+        return new ReviewView(orderId, sellerId, storeId, buyerDisplayName, descriptionAccuracyRating,
+                packagingConditionRating, deliveryTimelinessRating, sellerAttentionRating, rankingImpactScore,
+                comment, anonymous, photoUrls, productRatings, createdAt, overallRating,
+                salesChannel, purchasedInLiveTitle);
+    }
 }

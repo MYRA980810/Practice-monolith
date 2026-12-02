@@ -4,14 +4,12 @@ import com.livecomerce.live.LoadLiveTitlesPort;
 import com.livecomerce.order.LoadOrderSaleOriginsPort;
 import com.livecomerce.order.LoadOrderSaleOriginsPort.SaleOrigin;
 import com.livecomerce.review.application.query.SalesChannel;
-import com.livecomerce.review.domain.Review;
+import com.livecomerce.shared.ResourceFailures;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -28,12 +26,14 @@ import java.util.stream.Collectors;
  * Optional data: a failing lookup never fails the review page. If the order lookup fails, no
  * origin is returned (salesChannel and purchasedInLiveTitle null); if only the live lookup fails,
  * the channels are kept with null titles. Each failure logs a WARN and increments
- * {@value #DEGRADED_FIELD_METRIC} once per affected field, tagged {@code field} (same style as the
- * seller profile's {@code seller.profile.field.degraded}).
+ * {@value #DEGRADED_FIELD_METRIC} once per affected field, tagged {@code field} and {@code reason}
+ * ({@code resource} = database unavailable, {@code other} = any other failure), like the seller
+ * profile's {@code seller.profile.field.degraded}.
  * <p>
- * Runs outside the caller's (read-only) transaction ({@code NOT_SUPPORTED}): a lookup failing inside
- * it would mark that shared transaction rollback-only, and the degraded page would then fail on
- * commit with {@code UnexpectedRollbackException}. Each lookup gets its own repository transaction.
+ * Callers must invoke it with no transaction active (after the page's own transaction closed): a
+ * lookup failing inside a shared transaction would mark it rollback-only and fail the degraded page
+ * on commit, and nesting would hold two connections per request. Each lookup then runs in its own
+ * short repository transaction.
  */
 @Component
 @RequiredArgsConstructor
@@ -50,21 +50,20 @@ class PurchaseOriginResolver {
     private final LoadLiveTitlesPort liveTitlesPort;
     private final MeterRegistry meterRegistry;
 
-    /** Keyed by order id; a review whose order is unknown (or could not be loaded) is absent. */
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    Map<UUID, PurchaseOrigin> resolve(Collection<Review> reviews) {
-        if (reviews.isEmpty()) {
+    /** Keyed by order id; an order that is unknown (or could not be loaded) is absent. */
+    Map<UUID, PurchaseOrigin> resolve(Collection<UUID> reviewedOrderIds) {
+        if (reviewedOrderIds.isEmpty()) {
             return Map.of();
         }
-        var orderIds = reviews.stream().map(Review::getOrderId).collect(Collectors.toSet());
+        var orderIds = Set.copyOf(reviewedOrderIds);
         Map<UUID, SaleOrigin> saleOrigins;
         try {
             saleOrigins = saleOriginsPort.loadSaleOrigins(orderIds);
         } catch (RuntimeException e) {
             log.warn("Failed to load the sale origins of {} reviewed orders; returning salesChannel and "
                     + "purchasedInLiveTitle as null", orderIds.size(), e);
-            countDegraded("salesChannel");
-            countDegraded("purchasedInLiveTitle");
+            countDegraded("salesChannel", e);
+            countDegraded("purchasedInLiveTitle", e);
             return Map.of();
         }
 
@@ -92,12 +91,13 @@ class PurchaseOriginResolver {
         } catch (RuntimeException e) {
             log.warn("Failed to load the titles of {} lives; returning purchasedInLiveTitle as null",
                     liveIds.size(), e);
-            countDegraded("purchasedInLiveTitle");
+            countDegraded("purchasedInLiveTitle", e);
             return Map.of();
         }
     }
 
-    private void countDegraded(String field) {
-        meterRegistry.counter(DEGRADED_FIELD_METRIC, "field", field).increment();
+    private void countDegraded(String field, RuntimeException failure) {
+        var reason = ResourceFailures.isResourceFailure(failure) ? "resource" : "other";
+        meterRegistry.counter(DEGRADED_FIELD_METRIC, "field", field, "reason", reason).increment();
     }
 }

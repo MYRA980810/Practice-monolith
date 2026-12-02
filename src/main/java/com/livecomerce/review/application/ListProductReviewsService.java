@@ -1,17 +1,17 @@
 package com.livecomerce.review.application;
 
-import com.livecomerce.review.application.PurchaseOriginResolver.PurchaseOrigin;
 import com.livecomerce.review.application.port.in.ListProductReviewsUseCase;
 import com.livecomerce.review.application.port.out.LoadBuyerNamesPort;
 import com.livecomerce.review.application.port.out.LoadProductReviewsPort;
 import com.livecomerce.review.application.query.ReviewView;
 import com.livecomerce.review.domain.Review;
 import com.livecomerce.review.domain.ReviewPhoto;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.util.Comparator;
 import java.util.Map;
@@ -19,9 +19,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+/** Same transaction shape as {@link ListSellerReviewsService}: page first, origins after it closed. */
 @Service
-@RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class ListProductReviewsService implements ListProductReviewsUseCase {
 
     private static final String ANONYMOUS_LABEL = "Comprador verificado";
@@ -29,9 +28,32 @@ public class ListProductReviewsService implements ListProductReviewsUseCase {
     private final LoadProductReviewsPort loadProductReviewsPort;
     private final LoadBuyerNamesPort loadBuyerNamesPort;
     private final PurchaseOriginResolver purchaseOriginResolver;
+    private final TransactionOperations readOnlyTransaction;
+
+    @Autowired
+    public ListProductReviewsService(LoadProductReviewsPort loadProductReviewsPort, LoadBuyerNamesPort loadBuyerNamesPort,
+                                     PurchaseOriginResolver purchaseOriginResolver,
+                                     PlatformTransactionManager transactionManager) {
+        this(loadProductReviewsPort, loadBuyerNamesPort, purchaseOriginResolver,
+                ReviewTransactions.readOnly(transactionManager));
+    }
+
+    ListProductReviewsService(LoadProductReviewsPort loadProductReviewsPort, LoadBuyerNamesPort loadBuyerNamesPort,
+                              PurchaseOriginResolver purchaseOriginResolver, TransactionOperations readOnlyTransaction) {
+        this.loadProductReviewsPort = loadProductReviewsPort;
+        this.loadBuyerNamesPort = loadBuyerNamesPort;
+        this.purchaseOriginResolver = purchaseOriginResolver;
+        this.readOnlyTransaction = readOnlyTransaction;
+    }
 
     @Override
     public Page<ReviewView> listByProduct(UUID productId, Pageable pageable) {
+        var page = readOnlyTransaction.execute(status -> loadPage(productId, pageable));
+        return ReviewTransactions.withOrigins(page, purchaseOriginResolver);
+    }
+
+    /** Must run inside the page transaction: maps the lazy collections into plain views. */
+    private Page<ReviewView> loadPage(UUID productId, Pageable pageable) {
         var page = loadProductReviewsPort.findByProductId(productId, pageable);
 
         Set<UUID> buyerIds = page.getContent().stream()
@@ -40,14 +62,10 @@ public class ListProductReviewsService implements ListProductReviewsUseCase {
                 .collect(Collectors.toSet());
         var names = buyerIds.isEmpty() ? Map.<UUID, String>of() : loadBuyerNamesPort.loadNames(buyerIds);
 
-        var origins = purchaseOriginResolver.resolve(page.getContent());
-
-        return page.map(review -> toView(review, names, origins, productId));
+        return page.map(review -> toView(review, names, productId));
     }
 
-    private ReviewView toView(Review review, Map<UUID, String> names, Map<UUID, PurchaseOrigin> origins,
-                              UUID productId) {
-        var origin = origins.get(review.getOrderId());
+    private ReviewView toView(Review review, Map<UUID, String> names, UUID productId) {
         var displayName = review.isAnonymous() ? ANONYMOUS_LABEL : names.get(review.getBuyerId());
         var photoUrls = review.getPhotos().stream()
                 .sorted(Comparator.comparingInt(ReviewPhoto::getPosition))
@@ -78,8 +96,8 @@ public class ListProductReviewsService implements ListProductReviewsUseCase {
                 productRatings,
                 review.getCreatedAt(),
                 review.overallRating(),
-                origin == null ? null : origin.salesChannel(),
-                origin == null ? null : origin.liveTitle()
+                null,
+                null
         );
     }
 }

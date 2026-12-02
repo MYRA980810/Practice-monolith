@@ -5,13 +5,13 @@ import com.livecomerce.order.LoadOrderSaleOriginsPort;
 import com.livecomerce.order.LoadOrderSaleOriginsPort.SaleOrigin;
 import com.livecomerce.review.application.PurchaseOriginResolver.PurchaseOrigin;
 import com.livecomerce.review.application.query.SalesChannel;
-import com.livecomerce.review.domain.Review;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import java.util.List;
 import java.util.Map;
@@ -40,12 +40,6 @@ class PurchaseOriginResolverTest {
         resolver = new PurchaseOriginResolver(saleOriginsPort, liveTitlesPort, meterRegistry);
     }
 
-    private static final UUID SELLER_ID = UUID.randomUUID();
-
-    private static Review review(UUID orderId) {
-        return Review.create(orderId, SELLER_ID, null, UUID.randomUUID(), 5, 5, 5, 5, null, false);
-    }
-
     @Test
     void resolve_batchesOrdersAndLiveTitles_oneLookupEachForTheWholePage() {
         var liveOrderA = UUID.randomUUID();
@@ -59,7 +53,7 @@ class PurchaseOriginResolverTest {
                 storeOrder, new SaleOrigin(SaleOrigin.Channel.STORE, null)));
         when(liveTitlesPort.loadTitles(Set.of(liveA, liveB))).thenReturn(Map.of(liveA, "Spring drop", liveB, "Sale"));
 
-        var origins = resolver.resolve(List.of(review(liveOrderA), review(liveOrderB), review(storeOrder)));
+        var origins = resolver.resolve(List.of(liveOrderA, liveOrderB, storeOrder));
 
         assertThat(origins).containsExactlyInAnyOrderEntriesOf(Map.of(
                 liveOrderA, new PurchaseOrigin(SalesChannel.LIVE, "Spring drop"),
@@ -73,7 +67,7 @@ class PurchaseOriginResolverTest {
         when(saleOriginsPort.loadSaleOrigins(Set.of(storeOrder)))
                 .thenReturn(Map.of(storeOrder, new SaleOrigin(SaleOrigin.Channel.STORE, null)));
 
-        var origins = resolver.resolve(List.of(review(storeOrder)));
+        var origins = resolver.resolve(List.of(storeOrder));
 
         assertThat(origins).containsEntry(storeOrder, new PurchaseOrigin(SalesChannel.STORE, null));
         verify(liveTitlesPort, never()).loadTitles(any());
@@ -87,22 +81,33 @@ class PurchaseOriginResolverTest {
                 .thenReturn(Map.of(liveOrder, new SaleOrigin(SaleOrigin.Channel.LIVE, liveId)));
         when(liveTitlesPort.loadTitles(Set.of(liveId))).thenReturn(Map.of());
 
-        var origins = resolver.resolve(List.of(review(liveOrder)));
+        var origins = resolver.resolve(List.of(liveOrder));
 
         assertThat(origins).containsEntry(liveOrder, new PurchaseOrigin(SalesChannel.LIVE, null));
     }
 
     @Test
     void resolve_orderLookupFailure_degradesToNoOriginsAndNeverQueriesLives() {
-        var liveOrder = UUID.randomUUID();
-        when(saleOriginsPort.loadSaleOrigins(any())).thenThrow(new IllegalStateException("db down"));
+        when(saleOriginsPort.loadSaleOrigins(any())).thenThrow(new IllegalStateException("boom"));
 
-        var origins = resolver.resolve(List.of(review(liveOrder)));
+        var origins = resolver.resolve(List.of(UUID.randomUUID()));
 
         assertThat(origins).isEmpty();
         verifyNoInteractions(liveTitlesPort);
-        assertThat(degraded("salesChannel")).isEqualTo(1);
-        assertThat(degraded("purchasedInLiveTitle")).isEqualTo(1);
+        assertThat(degraded("salesChannel", "other")).isEqualTo(1);
+        assertThat(degraded("purchasedInLiveTitle", "other")).isEqualTo(1);
+    }
+
+    @Test
+    void resolve_orderLookupDatabaseOutage_isTaggedAsAResourceFailure() {
+        when(saleOriginsPort.loadSaleOrigins(any()))
+                .thenThrow(new DataAccessResourceFailureException("Unable to acquire JDBC Connection"));
+
+        resolver.resolve(List.of(UUID.randomUUID()));
+
+        assertThat(degraded("salesChannel", "resource")).isEqualTo(1);
+        assertThat(degraded("purchasedInLiveTitle", "resource")).isEqualTo(1);
+        assertThat(degraded("salesChannel", "other")).isZero();
     }
 
     @Test
@@ -113,15 +118,17 @@ class PurchaseOriginResolverTest {
         when(saleOriginsPort.loadSaleOrigins(Set.of(liveOrder, storeOrder))).thenReturn(Map.of(
                 liveOrder, new SaleOrigin(SaleOrigin.Channel.LIVE, liveId),
                 storeOrder, new SaleOrigin(SaleOrigin.Channel.STORE, null)));
-        when(liveTitlesPort.loadTitles(Set.of(liveId))).thenThrow(new IllegalStateException("db down"));
+        when(liveTitlesPort.loadTitles(Set.of(liveId)))
+                .thenThrow(new DataAccessResourceFailureException("Unable to acquire JDBC Connection"));
 
-        var origins = resolver.resolve(List.of(review(liveOrder), review(storeOrder)));
+        var origins = resolver.resolve(List.of(liveOrder, storeOrder));
 
         assertThat(origins).containsExactlyInAnyOrderEntriesOf(Map.of(
                 liveOrder, new PurchaseOrigin(SalesChannel.LIVE, null),
                 storeOrder, new PurchaseOrigin(SalesChannel.STORE, null)));
-        assertThat(degraded("purchasedInLiveTitle")).isEqualTo(1);
-        assertThat(degraded("salesChannel")).isZero();
+        assertThat(degraded("purchasedInLiveTitle", "resource")).isEqualTo(1);
+        assertThat(meterRegistry.find(PurchaseOriginResolver.DEGRADED_FIELD_METRIC).tag("field", "salesChannel")
+                .counter()).isNull();
     }
 
     @Test
@@ -130,19 +137,20 @@ class PurchaseOriginResolverTest {
         when(saleOriginsPort.loadSaleOrigins(Set.of(storeOrder)))
                 .thenReturn(Map.of(storeOrder, new SaleOrigin(SaleOrigin.Channel.STORE, null)));
 
-        resolver.resolve(List.of(review(storeOrder)));
+        resolver.resolve(List.of(storeOrder));
 
         assertThat(meterRegistry.find(PurchaseOriginResolver.DEGRADED_FIELD_METRIC).counters()).isEmpty();
-    }
-
-    private double degraded(String field) {
-        var counter = meterRegistry.find(PurchaseOriginResolver.DEGRADED_FIELD_METRIC).tag("field", field).counter();
-        return counter == null ? 0 : counter.count();
     }
 
     @Test
     void resolve_emptyPage_queriesNothing() {
         assertThat(resolver.resolve(List.of())).isEmpty();
         verifyNoInteractions(saleOriginsPort, liveTitlesPort);
+    }
+
+    private double degraded(String field, String reason) {
+        var counter = meterRegistry.find(PurchaseOriginResolver.DEGRADED_FIELD_METRIC)
+                .tag("field", field).tag("reason", reason).counter();
+        return counter == null ? 0 : counter.count();
     }
 }
