@@ -6,11 +6,13 @@ import java.util.UUID;
 /** Implemented by {@code store}. */
 public interface LoadSellerStorePort {
 
-    record SellerStore(String slug, String name) {}
+    /** @param openForSales false while the store is temporarily closed */
+    record SellerStore(String slug, String name, boolean openForSales) {}
 
     /**
-     * The seller's store only while it is open for sales: active, not suspended and not
-     * temporarily closed. Empty when the seller has no store or it is not open for sales.
+     * The seller's store when it is publicly visible: active and not suspended. A temporarily
+     * closed store is still returned, with {@code openForSales = false}. Empty when the seller has
+     * no store, or it is deactivated or suspended.
      */
-    Optional<SellerStore> loadStoreOpenForSales(UUID sellerId);
+    Optional<SellerStore> loadPublicStore(UUID sellerId);
 }

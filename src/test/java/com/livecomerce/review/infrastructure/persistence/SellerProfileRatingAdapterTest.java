@@ -8,6 +8,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -36,5 +37,13 @@ class SellerProfileRatingAdapterTest {
         when(reviewJpaRepository.aggregateBySellerIds(Set.of(SELLER_ID))).thenReturn(List.of());
 
         assertThat(adapter.loadRating(SELLER_ID)).isEmpty();
+    }
+
+    @Test
+    void loadStarBreakdown_mapsEachBucketToItsCount() {
+        when(reviewJpaRepository.countByStarBucket(SELLER_ID))
+                .thenReturn(List.of(new Object[]{5, 7L}, new Object[]{3, 1L}));
+
+        assertThat(adapter.loadStarBreakdown(SELLER_ID)).isEqualTo(Map.of(5, 7L, 3, 1L));
     }
 }

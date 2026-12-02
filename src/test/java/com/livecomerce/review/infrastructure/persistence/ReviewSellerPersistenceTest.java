@@ -11,6 +11,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -143,6 +145,50 @@ class ReviewSellerPersistenceTest {
                 new RatingAggregate(productB, 4.0, 1L));
     }
 
+    @Test
+    void countByStarBucket_bucketsEachReviewByItsRoundedOverallRating_inTheDatabase() {
+        var sellerId = seedUser("SELLER");
+        seedReview(sellerId, 5, 5, 5, 4);  // 4.75 -> 5.0 -> 5
+        seedReview(sellerId, 5, 4, 4, 4);  // 4.25 -> 4.5 -> 5
+        seedReview(sellerId, 4, 4, 4, 3);  // 3.75 -> 4.0 -> 4
+        seedReview(sellerId, 3, 3, 3, 2);  // 2.75 -> 3.0 -> 3
+        seedReview(sellerId, 3, 2, 2, 2);  // 2.25 -> 2.5 -> 3
+        seedReview(sellerId, 2, 2, 1, 1);  // 1.5  -> 1.5 -> 2
+        seedReview(sellerId, 1, 1, 1, 1);  // 1.0  -> 1.0 -> 1
+        seedReview(seedUser("SELLER"), 1, 1, 1, 1); // another seller: never counted
+
+        Map<Integer, Long> buckets = new HashMap<>();
+        for (Object[] row : reviewRepository.countByStarBucket(sellerId)) {
+            buckets.put(((Number) row[0]).intValue(), ((Number) row[1]).longValue());
+        }
+
+        assertThat(buckets).isEqualTo(Map.of(5, 2L, 4, 1L, 3, 2L, 2, 1L, 1, 1L));
+    }
+
+    @Test
+    void countByStarBucket_agreesWithTheJavaRuleForEverySubRatingCombination() {
+        var sellerId = seedUser("SELLER");
+        Map<Integer, Long> expected = new HashMap<>();
+        // the bucket only depends on the sum of the four sub-ratings: one review per possible sum (4..20)
+        for (int sum = 4; sum <= 20; sum++) {
+            int a = Math.min(5, sum - 3);
+            int b = Math.min(5, sum - a - 2);
+            int c = Math.min(5, sum - a - b - 1);
+            int d = sum - a - b - c;
+            seedReview(sellerId, a, b, c, d);
+            int stars = com.livecomerce.review.domain.OverallRating.starBucket(
+                    com.livecomerce.review.domain.OverallRating.of(a, b, c, d));
+            expected.merge(stars, 1L, Long::sum);
+        }
+
+        Map<Integer, Long> buckets = new HashMap<>();
+        for (Object[] row : reviewRepository.countByStarBucket(sellerId)) {
+            buckets.put(((Number) row[0]).intValue(), ((Number) row[1]).longValue());
+        }
+
+        assertThat(buckets).isEqualTo(expected);
+    }
+
     // --- seeding helpers ---
 
     private UUID seedUser(String role) {
@@ -205,5 +251,12 @@ class ReviewSellerPersistenceTest {
         var orderId = seedLiveOrder(buyerId, sellerId, storeId);
         return reviewRepository.saveAndFlush(
                 Review.create(orderId, sellerId, storeId, buyerId, rating, rating, rating, rating, null, false));
+    }
+
+    private void seedReview(UUID sellerId, int description, int packaging, int delivery, int attention) {
+        var buyerId = seedUser("BUYER");
+        var orderId = seedLiveOrder(buyerId, sellerId, null);
+        reviewRepository.saveAndFlush(Review.create(orderId, sellerId, null, buyerId,
+                description, packaging, delivery, attention, null, false));
     }
 }
