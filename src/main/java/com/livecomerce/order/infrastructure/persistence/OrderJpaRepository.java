@@ -30,6 +30,10 @@ interface OrderJpaRepository extends JpaRepository<Order, UUID>, JpaSpecificatio
     @Query("SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items WHERE o.id IN :ids")
     List<Order> findAllWithItemsByIdIn(@Param("ids") Collection<UUID> ids);
 
+    /** Rows of {@code [id, salesChannel, liveSessionId]}; no entity (nor its items) is loaded. */
+    @Query("SELECT o.id, o.salesChannel, o.liveSessionId FROM Order o WHERE o.id IN :ids")
+    List<Object[]> findSaleOriginsByIdIn(@Param("ids") Collection<UUID> ids);
+
     /**
      * Live-scoped lookup: {@code liveSessionId} MUST NOT be {@code null}.
      * The {@code = :liveSessionId} comparison relies on SQL equality

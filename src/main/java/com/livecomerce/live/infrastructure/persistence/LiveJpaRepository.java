@@ -22,6 +22,10 @@ interface LiveJpaRepository extends JpaRepository<Live, UUID> {
 
     long countBySellerIdAndStatus(UUID sellerId, LiveStatus status);
 
+    /** Rows of {@code [id, title]}. */
+    @Query("SELECT l.id, l.title FROM Live l WHERE l.id IN :ids")
+    List<Object[]> findTitlesByIdIn(@Param("ids") Collection<UUID> ids);
+
     Optional<Live> findByAgoraChannelId(String agoraChannelId);
 
     Optional<Live> findByIvsChannelArnAndStatusIn(String ivsChannelArn, Collection<LiveStatus> statuses);

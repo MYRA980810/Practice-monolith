@@ -1,6 +1,8 @@
 package com.livecomerce.review.application;
 
+import com.livecomerce.review.application.PurchaseOriginResolver.PurchaseOrigin;
 import com.livecomerce.review.application.port.out.LoadBuyerNamesPort;
+import com.livecomerce.review.application.query.SalesChannel;
 import com.livecomerce.review.application.port.out.LoadProductReviewsPort;
 import com.livecomerce.review.domain.Review;
 import org.junit.jupiter.api.Test;
@@ -11,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,6 +31,7 @@ class ListProductReviewsServiceTest {
 
     @Mock LoadProductReviewsPort loadProductReviewsPort;
     @Mock LoadBuyerNamesPort loadBuyerNamesPort;
+    @Mock PurchaseOriginResolver purchaseOriginResolver;
 
     @InjectMocks ListProductReviewsService service;
 
@@ -94,5 +98,19 @@ class ListProductReviewsServiceTest {
         assertThat(resultForOtherProduct.getContent().getFirst().productRatings())
                 .extracting("productId")
                 .containsExactly(OTHER_PRODUCT_ID);
+    }
+
+    @Test
+    void listByProduct_exposesOverallRatingAndWhereTheOrderWasBought() {
+        var review = buildReview(true);
+        when(loadProductReviewsPort.findByProductId(eq(PRODUCT_ID), any())).thenReturn(new PageImpl<>(List.of(review)));
+        when(purchaseOriginResolver.resolve(List.of(review)))
+                .thenReturn(Map.of(ORDER_ID, new PurchaseOrigin(SalesChannel.LIVE, "Spring drop")));
+
+        var view = service.listByProduct(PRODUCT_ID, PageRequest.of(0, 20)).getContent().getFirst();
+
+        assertThat(view.overallRating()).isEqualTo(new BigDecimal("5.0"));
+        assertThat(view.salesChannel()).isEqualTo(SalesChannel.LIVE);
+        assertThat(view.purchasedInLiveTitle()).isEqualTo("Spring drop");
     }
 }

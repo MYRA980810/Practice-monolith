@@ -23,7 +23,8 @@ public record ReviewResponse(
         boolean anonymous,
         List<String> photoUrls,
         List<ProductRatingResponse> productRatings,
-        OffsetDateTime createdAt
+        OffsetDateTime createdAt,
+        BigDecimal overallRating
 ) {
     public record ProductRatingResponse(UUID orderItemId, UUID productId, int rating) {}
 
@@ -49,7 +50,8 @@ public record ReviewResponse(
                 review.isAnonymous(),
                 photoUrls,
                 productRatings,
-                review.getCreatedAt()
+                review.getCreatedAt(),
+                review.overallRating()
         );
     }
 }

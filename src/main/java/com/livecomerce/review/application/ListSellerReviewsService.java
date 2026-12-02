@@ -1,5 +1,6 @@
 package com.livecomerce.review.application;
 
+import com.livecomerce.review.application.PurchaseOriginResolver.PurchaseOrigin;
 import com.livecomerce.review.application.port.in.ListSellerReviewsUseCase;
 import com.livecomerce.review.application.port.out.LoadBuyerNamesPort;
 import com.livecomerce.review.application.port.out.LoadStoreOwnerPort;
@@ -29,6 +30,7 @@ public class ListSellerReviewsService implements ListSellerReviewsUseCase {
     private final ReviewPersistencePort reviewPersistencePort;
     private final LoadBuyerNamesPort loadBuyerNamesPort;
     private final LoadStoreOwnerPort loadStoreOwnerPort;
+    private final PurchaseOriginResolver purchaseOriginResolver;
 
     @Override
     public Page<ReviewView> listBySeller(UUID sellerId, Pageable pageable) {
@@ -40,7 +42,9 @@ public class ListSellerReviewsService implements ListSellerReviewsUseCase {
                 .collect(Collectors.toSet());
         var names = buyerIds.isEmpty() ? Map.<UUID, String>of() : loadBuyerNamesPort.loadNames(buyerIds);
 
-        return page.map(review -> toView(review, names));
+        var origins = purchaseOriginResolver.resolve(page.getContent());
+
+        return page.map(review -> toView(review, names, origins));
     }
 
     @Override
@@ -50,7 +54,8 @@ public class ListSellerReviewsService implements ListSellerReviewsUseCase {
                 .orElseGet(() -> Page.empty(pageable));
     }
 
-    private ReviewView toView(Review review, Map<UUID, String> names) {
+    private ReviewView toView(Review review, Map<UUID, String> names, Map<UUID, PurchaseOrigin> origins) {
+        var origin = origins.get(review.getOrderId());
         var displayName = review.isAnonymous() ? ANONYMOUS_LABEL : names.get(review.getBuyerId());
         var photoUrls = review.getPhotos().stream()
                 .sorted(Comparator.comparingInt(ReviewPhoto::getPosition))
@@ -73,7 +78,10 @@ public class ListSellerReviewsService implements ListSellerReviewsUseCase {
                 review.isAnonymous(),
                 photoUrls,
                 productRatings,
-                review.getCreatedAt()
+                review.getCreatedAt(),
+                review.overallRating(),
+                origin == null ? null : origin.salesChannel(),
+                origin == null ? null : origin.liveTitle()
         );
     }
 }
