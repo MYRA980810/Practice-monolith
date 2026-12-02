@@ -1,4 +1,4 @@
-package com.livecomerce.seller.application;
+package com.livecomerce.shared;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;

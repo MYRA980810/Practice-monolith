@@ -10,6 +10,7 @@ import com.livecomerce.seller.application.port.in.GetSellerProfileUseCase;
 import com.livecomerce.seller.application.port.out.SellerFollowPort;
 import com.livecomerce.seller.application.query.SellerProfileView;
 import com.livecomerce.seller.application.query.SellerProfileView.StoreRef;
+import com.livecomerce.shared.ResourceFailures;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
