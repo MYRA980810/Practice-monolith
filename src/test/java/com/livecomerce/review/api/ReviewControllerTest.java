@@ -9,6 +9,7 @@ import com.livecomerce.review.application.port.in.ListProductReviewsUseCase;
 import com.livecomerce.review.application.port.in.ListSellerReviewsUseCase;
 import com.livecomerce.review.application.port.in.SubmitReviewUseCase;
 import com.livecomerce.review.application.query.ReviewView;
+import com.livecomerce.review.application.query.SalesChannel;
 import com.livecomerce.review.domain.Review;
 import com.livecomerce.shared.UserPrincipal;
 import org.junit.jupiter.api.AfterEach;
@@ -117,7 +118,8 @@ class ReviewControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.orderId").value(ORDER_ID.toString()))
                 .andExpect(jsonPath("$.sellerId").value(SELLER_ID.toString()))
-                .andExpect(jsonPath("$.storeId").value(STORE_ID.toString()));
+                .andExpect(jsonPath("$.storeId").value(STORE_ID.toString()))
+                .andExpect(jsonPath("$.overallRating").value(5.0));
     }
 
     @Test
@@ -192,7 +194,8 @@ class ReviewControllerTest {
     @Test
     void listStoreReviews_returns200WithPage() throws Exception {
         var view = new ReviewView(ORDER_ID, SELLER_ID, STORE_ID, "Comprador verificado", 5, 4, 5, 5,
-                new java.math.BigDecimal("4.75"), "Todo perfecto", true, List.of(), List.of(), OffsetDateTime.now());
+                new java.math.BigDecimal("4.75"), "Todo perfecto", true, List.of(), List.of(), OffsetDateTime.now(),
+                new java.math.BigDecimal("5.0"), SalesChannel.STORE, null);
         when(listSellerReviewsUseCase.listByStore(eq(STORE_ID), any())).thenReturn(new PageImpl<>(List.of(view)));
 
         mvc.perform(get("/api/stores/{storeId}/reviews", STORE_ID))
@@ -205,7 +208,8 @@ class ReviewControllerTest {
         // orderId lets anyone deanonymize a buyer via GET /api/orders/{id}; the public
         // listing must never serialize it, anonymous review or not.
         var view = new ReviewView(ORDER_ID, SELLER_ID, STORE_ID, "Comprador verificado", 5, 4, 5, 5,
-                new java.math.BigDecimal("4.75"), "Todo perfecto", true, List.of(), List.of(), OffsetDateTime.now());
+                new java.math.BigDecimal("4.75"), "Todo perfecto", true, List.of(), List.of(), OffsetDateTime.now(),
+                new java.math.BigDecimal("5.0"), SalesChannel.STORE, null);
         when(listSellerReviewsUseCase.listByStore(eq(STORE_ID), any())).thenReturn(new PageImpl<>(List.of(view)));
 
         mvc.perform(get("/api/stores/{storeId}/reviews", STORE_ID))
@@ -217,7 +221,8 @@ class ReviewControllerTest {
     @Test
     void listStoreReviews_exposesTheOwningSeller() throws Exception {
         var view = new ReviewView(ORDER_ID, SELLER_ID, null, "Comprador verificado", 5, 4, 5, 5,
-                new java.math.BigDecimal("4.75"), "Todo perfecto", true, List.of(), List.of(), OffsetDateTime.now());
+                new java.math.BigDecimal("4.75"), "Todo perfecto", true, List.of(), List.of(), OffsetDateTime.now(),
+                new java.math.BigDecimal("5.0"), SalesChannel.STORE, null);
         when(listSellerReviewsUseCase.listByStore(eq(STORE_ID), any())).thenReturn(new PageImpl<>(List.of(view)));
 
         mvc.perform(get("/api/stores/{storeId}/reviews", STORE_ID))
@@ -231,7 +236,8 @@ class ReviewControllerTest {
     @Test
     void listSellerReviews_returns200WithPageAndNeverLeaksOrderId() throws Exception {
         var view = new ReviewView(ORDER_ID, SELLER_ID, null, "Ana López", 5, 4, 5, 5,
-                new java.math.BigDecimal("4.75"), "Todo perfecto", false, List.of(), List.of(), OffsetDateTime.now());
+                new java.math.BigDecimal("4.75"), "Todo perfecto", false, List.of(), List.of(), OffsetDateTime.now(),
+                new java.math.BigDecimal("5.0"), SalesChannel.STORE, null);
         when(listSellerReviewsUseCase.listBySeller(eq(SELLER_ID), any())).thenReturn(new PageImpl<>(List.of(view)));
 
         mvc.perform(get("/api/sellers/{sellerId}/reviews", SELLER_ID))
@@ -239,6 +245,41 @@ class ReviewControllerTest {
                 .andExpect(jsonPath("$.content[0].buyerDisplayName").value("Ana López"))
                 .andExpect(jsonPath("$.content[0].sellerId").value(SELLER_ID.toString()))
                 .andExpect(jsonPath("$.content[0].orderId").doesNotExist());
+    }
+
+    @Test
+    void listSellerReviews_exposesOverallRatingSalesChannelAndLiveTitle() throws Exception {
+        var liveView = new ReviewView(ORDER_ID, SELLER_ID, null, "Ana López", 4, 3, 3, 3,
+                new java.math.BigDecimal("3.30"), null, false, List.of(), List.of(), OffsetDateTime.now(),
+                new java.math.BigDecimal("3.5"), SalesChannel.LIVE, "Spring drop");
+        var storeView = new ReviewView(UUID.randomUUID(), SELLER_ID, STORE_ID, "Ana López", 5, 5, 5, 5,
+                new java.math.BigDecimal("5.00"), null, false, List.of(), List.of(), OffsetDateTime.now(),
+                new java.math.BigDecimal("5.0"), SalesChannel.STORE, null);
+        when(listSellerReviewsUseCase.listBySeller(eq(SELLER_ID), any()))
+                .thenReturn(new PageImpl<>(List.of(liveView, storeView)));
+
+        mvc.perform(get("/api/sellers/{sellerId}/reviews", SELLER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].overallRating").value(3.5))
+                .andExpect(jsonPath("$.content[0].salesChannel").value("LIVE"))
+                .andExpect(jsonPath("$.content[0].purchasedInLiveTitle").value("Spring drop"))
+                .andExpect(jsonPath("$.content[1].overallRating").value(5.0))
+                .andExpect(jsonPath("$.content[1].salesChannel").value("STORE"))
+                .andExpect(jsonPath("$.content[1].purchasedInLiveTitle").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    void listProductReviews_exposesOverallRatingSalesChannelAndLiveTitle() throws Exception {
+        var view = new ReviewView(ORDER_ID, SELLER_ID, STORE_ID, "Ana López", 4, 4, 4, 3,
+                new java.math.BigDecimal("3.80"), null, false, List.of(), List.of(), OffsetDateTime.now(),
+                new java.math.BigDecimal("4.0"), SalesChannel.LIVE, "Spring drop");
+        when(listProductReviewsUseCase.listByProduct(eq(PRODUCT_ID), any())).thenReturn(new PageImpl<>(List.of(view)));
+
+        mvc.perform(get("/api/products/{id}/reviews", PRODUCT_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].overallRating").value(4.0))
+                .andExpect(jsonPath("$.content[0].salesChannel").value("LIVE"))
+                .andExpect(jsonPath("$.content[0].purchasedInLiveTitle").value("Spring drop"));
     }
 
     @Test
@@ -262,7 +303,8 @@ class ReviewControllerTest {
     void listProductReviews_returns200WithPage() throws Exception {
         var view = new ReviewView(ORDER_ID, SELLER_ID, STORE_ID, "Comprador verificado", 5, 4, 5, 5,
                 new java.math.BigDecimal("4.75"), "Todo perfecto", true,
-                List.of(), List.of(new ReviewView.ProductRatingInfo(PRODUCT_ID, 5)), OffsetDateTime.now());
+                List.of(), List.of(new ReviewView.ProductRatingInfo(PRODUCT_ID, 5)), OffsetDateTime.now(),
+                new java.math.BigDecimal("5.0"), SalesChannel.STORE, null);
         when(listProductReviewsUseCase.listByProduct(eq(PRODUCT_ID), any())).thenReturn(new PageImpl<>(List.of(view)));
 
         mvc.perform(get("/api/products/{id}/reviews", PRODUCT_ID))
@@ -275,7 +317,8 @@ class ReviewControllerTest {
     void listProductReviews_neverLeaksOrderId() throws Exception {
         var view = new ReviewView(ORDER_ID, SELLER_ID, STORE_ID, "Comprador verificado", 5, 4, 5, 5,
                 new java.math.BigDecimal("4.75"), "Todo perfecto", true,
-                List.of(), List.of(new ReviewView.ProductRatingInfo(PRODUCT_ID, 5)), OffsetDateTime.now());
+                List.of(), List.of(new ReviewView.ProductRatingInfo(PRODUCT_ID, 5)), OffsetDateTime.now(),
+                new java.math.BigDecimal("5.0"), SalesChannel.STORE, null);
         when(listProductReviewsUseCase.listByProduct(eq(PRODUCT_ID), any())).thenReturn(new PageImpl<>(List.of(view)));
 
         mvc.perform(get("/api/products/{id}/reviews", PRODUCT_ID))

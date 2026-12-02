@@ -286,6 +286,60 @@ class StoreControllerTest {
     }
 
     @Test
+    void getBySlug_openStore_isOpenForSales() throws Exception {
+        when(getStoreUseCase.getBySlug("mi-tienda")).thenReturn(buildStore());
+
+        mvc.perform(get("/api/stores/mi-tienda"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openForSales").value(true))
+                .andExpect(jsonPath("$.temporarilyClosed").value(false));
+    }
+
+    @Test
+    void getBySlug_temporarilyClosedStore_returns200WithItsClosedState() throws Exception {
+        var store = buildStore();
+        store.closeTemporarily();
+        when(getStoreUseCase.getBySlug("mi-tienda")).thenReturn(store);
+
+        mvc.perform(get("/api/stores/mi-tienda"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Mi Tienda"))
+                .andExpect(jsonPath("$.openForSales").value(false))
+                .andExpect(jsonPath("$.temporarilyClosed").value(true));
+    }
+
+    @Test
+    void getBySlug_suspendedStore_is404StoreSuspended() throws Exception {
+        when(getStoreUseCase.getBySlug("mi-tienda")).thenThrow(new com.livecomerce.store.application.StoreSuspendedException("mi-tienda"));
+
+        mvc.perform(get("/api/stores/mi-tienda"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.type").value("https://livecomerce.com/errors/store-suspended"))
+                .andExpect(jsonPath("$.code").value("STORE_SUSPENDED"))
+                .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
+    void getBySlug_deactivatedStore_is404StoreDeactivated() throws Exception {
+        when(getStoreUseCase.getBySlug("mi-tienda")).thenThrow(new com.livecomerce.store.application.StoreDeactivatedException("mi-tienda"));
+
+        mvc.perform(get("/api/stores/mi-tienda"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.type").value("https://livecomerce.com/errors/store-deactivated"))
+                .andExpect(jsonPath("$.code").value("STORE_DEACTIVATED"))
+                .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
+    void getBySlug_unknownSlug_is404StoreNotFound() throws Exception {
+        when(getStoreUseCase.getBySlug("no-existe")).thenThrow(new StoreNotFoundException("no-existe"));
+
+        mvc.perform(get("/api/stores/no-existe"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.type").value("https://livecomerce.com/errors/store-not-found"));
+    }
+
+    @Test
     void getBySlug_whenNotFound_returns404() throws Exception {
         when(getStoreUseCase.getBySlug("no-existe")).thenThrow(new StoreNotFoundException("no-existe"));
 

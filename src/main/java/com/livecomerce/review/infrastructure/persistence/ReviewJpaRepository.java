@@ -24,6 +24,23 @@ interface ReviewJpaRepository extends JpaRepository<Review, UUID> {
             """)
     List<RatingAggregate> aggregateBySellerIds(@Param("sellerIds") Collection<UUID> sellerIds);
 
+    /**
+     * Rows of {@code [stars, count]} for the seller's reviews. SQL twin of
+     * {@code OverallRating.starBucket(OverallRating.of(...))}: {@code sum / 2.0} is the average
+     * doubled, the inner ROUND gives the overall rating in halves and the outer one its star.
+     * PostgreSQL's ROUND(numeric) rounds half away from zero, i.e. HALF_UP for these positive values.
+     */
+    @Query(value = """
+            SELECT CAST(ROUND(ROUND((description_accuracy_rating + packaging_condition_rating
+                                     + delivery_timeliness_rating + seller_attention_rating) / 2.0) / 2.0)
+                        AS INTEGER) AS stars,
+                   COUNT(*) AS review_count
+            FROM reviews
+            WHERE seller_id = :sellerId
+            GROUP BY stars
+            """, nativeQuery = true)
+    List<Object[]> countByStarBucket(@Param("sellerId") UUID sellerId);
+
     @Query("""
             SELECT DISTINCT r FROM Review r
             JOIN r.productRatings pr

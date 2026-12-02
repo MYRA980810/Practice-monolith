@@ -1,4 +1,4 @@
-package com.livecomerce.seller.application;
+package com.livecomerce.shared;
 
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessResourceException;

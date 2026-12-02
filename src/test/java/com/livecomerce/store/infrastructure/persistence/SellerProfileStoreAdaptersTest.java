@@ -51,7 +51,7 @@ class SellerProfileStoreAdaptersTest {
 
     @Nested
     @ExtendWith(MockitoExtension.class)
-    class StoreOpenForSales {
+    class PublicStore {
 
         @Mock LoadStorePort loadStorePort;
 
@@ -62,44 +62,54 @@ class SellerProfileStoreAdaptersTest {
         }
 
         @Test
-        void loadStoreOpenForSales_openStore_returnsSlugAndName() {
+        void loadPublicStore_openStore_isOpenForSales() {
             when(loadStorePort.loadByUserId(SELLER_ID)).thenReturn(Optional.of(store()));
 
-            assertThat(adapter.loadStoreOpenForSales(SELLER_ID)).contains(new SellerStore("jane-shop", "Jane Shop"));
+            assertThat(adapter.loadPublicStore(SELLER_ID)).contains(new SellerStore("jane-shop", "Jane Shop", true));
         }
 
         @Test
-        void loadStoreOpenForSales_noStore_isEmpty() {
-            when(loadStorePort.loadByUserId(SELLER_ID)).thenReturn(Optional.empty());
-
-            assertThat(adapter.loadStoreOpenForSales(SELLER_ID)).isEmpty();
-        }
-
-        @Test
-        void loadStoreOpenForSales_deactivatedStore_isEmpty() {
-            var store = store();
-            store.deactivate();
-            when(loadStorePort.loadByUserId(SELLER_ID)).thenReturn(Optional.of(store));
-
-            assertThat(adapter.loadStoreOpenForSales(SELLER_ID)).isEmpty();
-        }
-
-        @Test
-        void loadStoreOpenForSales_temporarilyClosedStore_isEmpty() {
+        void loadPublicStore_temporarilyClosedStore_isReturnedButNotOpenForSales() {
             var store = store();
             store.closeTemporarily();
             when(loadStorePort.loadByUserId(SELLER_ID)).thenReturn(Optional.of(store));
 
-            assertThat(adapter.loadStoreOpenForSales(SELLER_ID)).isEmpty();
+            assertThat(adapter.loadPublicStore(SELLER_ID)).contains(new SellerStore("jane-shop", "Jane Shop", false));
         }
 
         @Test
-        void loadStoreOpenForSales_suspendedStore_isEmpty() {
+        void loadPublicStore_noStore_isEmpty() {
+            when(loadStorePort.loadByUserId(SELLER_ID)).thenReturn(Optional.empty());
+
+            assertThat(adapter.loadPublicStore(SELLER_ID)).isEmpty();
+        }
+
+        @Test
+        void loadPublicStore_deactivatedStore_isEmpty() {
+            var store = store();
+            store.deactivate();
+            when(loadStorePort.loadByUserId(SELLER_ID)).thenReturn(Optional.of(store));
+
+            assertThat(adapter.loadPublicStore(SELLER_ID)).isEmpty();
+        }
+
+        @Test
+        void loadPublicStore_suspendedStore_isEmpty() {
             var store = store();
             store.suspend(SuspensionReason.POLICY_VIOLATION);
             when(loadStorePort.loadByUserId(SELLER_ID)).thenReturn(Optional.of(store));
 
-            assertThat(adapter.loadStoreOpenForSales(SELLER_ID)).isEmpty();
+            assertThat(adapter.loadPublicStore(SELLER_ID)).isEmpty();
+        }
+
+        @Test
+        void loadPublicStore_suspendedAndTemporarilyClosedStore_isEmpty() {
+            var store = store();
+            store.closeTemporarily();
+            store.suspend(SuspensionReason.POLICY_VIOLATION);
+            when(loadStorePort.loadByUserId(SELLER_ID)).thenReturn(Optional.of(store));
+
+            assertThat(adapter.loadPublicStore(SELLER_ID)).isEmpty();
         }
     }
 }

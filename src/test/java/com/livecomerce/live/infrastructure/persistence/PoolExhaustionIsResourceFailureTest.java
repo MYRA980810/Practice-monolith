@@ -1,6 +1,6 @@
 package com.livecomerce.live.infrastructure.persistence;
 
-import com.livecomerce.seller.application.ResourceFailures;
+import com.livecomerce.shared.ResourceFailures;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;

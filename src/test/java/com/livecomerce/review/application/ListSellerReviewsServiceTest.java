@@ -2,16 +2,20 @@ package com.livecomerce.review.application;
 
 import com.livecomerce.review.application.port.out.LoadBuyerNamesPort;
 import com.livecomerce.review.application.port.out.LoadStoreOwnerPort;
+import com.livecomerce.review.application.PurchaseOriginResolver.PurchaseOrigin;
 import com.livecomerce.review.application.port.out.ReviewPersistencePort;
+import com.livecomerce.review.application.query.SalesChannel;
 import com.livecomerce.review.domain.Review;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.support.TransactionOperations;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -31,8 +35,15 @@ class ListSellerReviewsServiceTest {
     @Mock ReviewPersistencePort reviewPersistencePort;
     @Mock LoadBuyerNamesPort loadBuyerNamesPort;
     @Mock LoadStoreOwnerPort loadStoreOwnerPort;
+    @Mock PurchaseOriginResolver purchaseOriginResolver;
 
-    @InjectMocks ListSellerReviewsService service;
+    ListSellerReviewsService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new ListSellerReviewsService(reviewPersistencePort, loadBuyerNamesPort, loadStoreOwnerPort,
+                purchaseOriginResolver, TransactionOperations.withoutTransaction());
+    }
 
     private static final UUID SELLER_ID = UUID.randomUUID();
     private static final UUID STORE_ID = UUID.randomUUID();
@@ -92,5 +103,46 @@ class ListSellerReviewsServiceTest {
         assertThat(result.getTotalElements()).isZero();
         assertThat(result.getPageable()).isEqualTo(pageable);
         verify(reviewPersistencePort, never()).findBySellerId(any(), any());
+    }
+
+    @Test
+    void listBySeller_exposesOverallRatingAndWhereTheOrderWasBought() {
+        var review = Review.create(ORDER_ID, SELLER_ID, null, BUYER_ID, 4, 3, 3, 3, null, true);
+        var page = new PageImpl<>(List.of(review));
+        when(reviewPersistencePort.findBySellerId(eq(SELLER_ID), any())).thenReturn(page);
+        when(purchaseOriginResolver.resolve(List.of(ORDER_ID)))
+                .thenReturn(Map.of(ORDER_ID, new PurchaseOrigin(SalesChannel.LIVE, "Spring drop")));
+
+        var view = service.listBySeller(SELLER_ID, PageRequest.of(0, 20)).getContent().getFirst();
+
+        assertThat(view.overallRating()).isEqualTo(new BigDecimal("3.5"));
+        assertThat(view.salesChannel()).isEqualTo(SalesChannel.LIVE);
+        assertThat(view.purchasedInLiveTitle()).isEqualTo("Spring drop");
+    }
+
+    @Test
+    void listBySeller_storePurchase_hasNoLiveTitle() {
+        var review = buildReview(STORE_ID, true);
+        when(reviewPersistencePort.findBySellerId(eq(SELLER_ID), any())).thenReturn(new PageImpl<>(List.of(review)));
+        when(purchaseOriginResolver.resolve(List.of(ORDER_ID)))
+                .thenReturn(Map.of(ORDER_ID, new PurchaseOrigin(SalesChannel.STORE, null)));
+
+        var view = service.listBySeller(SELLER_ID, PageRequest.of(0, 20)).getContent().getFirst();
+
+        assertThat(view.salesChannel()).isEqualTo(SalesChannel.STORE);
+        assertThat(view.purchasedInLiveTitle()).isNull();
+    }
+
+    @Test
+    void listBySeller_whenOriginsAreUnavailable_stillReturnsThePageWithNullOrigins() {
+        var review = buildReview(STORE_ID, true);
+        when(reviewPersistencePort.findBySellerId(eq(SELLER_ID), any())).thenReturn(new PageImpl<>(List.of(review)));
+        when(purchaseOriginResolver.resolve(List.of(ORDER_ID))).thenReturn(Map.of()); // the resolver degraded
+
+        var view = service.listBySeller(SELLER_ID, PageRequest.of(0, 20)).getContent().getFirst();
+
+        assertThat(view.salesChannel()).isNull();
+        assertThat(view.purchasedInLiveTitle()).isNull();
+        assertThat(view.overallRating()).isEqualTo(new BigDecimal("5.0"));
     }
 }

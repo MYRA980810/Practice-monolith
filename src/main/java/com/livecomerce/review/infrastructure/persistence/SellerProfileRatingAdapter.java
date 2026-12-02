@@ -4,6 +4,8 @@ import com.livecomerce.seller.LoadSellerRatingPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -20,5 +22,14 @@ class SellerProfileRatingAdapter implements LoadSellerRatingPort {
         return reviewJpaRepository.aggregateBySellerIds(Set.of(sellerId)).stream()
                 .findFirst()
                 .map(aggregate -> new SellerRating(aggregate.average(), aggregate.count()));
+    }
+
+    @Override
+    public Map<Integer, Long> loadStarBreakdown(UUID sellerId) {
+        Map<Integer, Long> breakdown = new HashMap<>();
+        for (Object[] row : reviewJpaRepository.countByStarBucket(sellerId)) {
+            breakdown.put(((Number) row[0]).intValue(), ((Number) row[1]).longValue());
+        }
+        return breakdown;
     }
 }

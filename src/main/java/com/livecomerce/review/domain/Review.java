@@ -85,6 +85,12 @@ public class Review {
         return review;
     }
 
+    /** The average of the four sub-ratings rounded to the nearest 0.5 (see {@link OverallRating}). */
+    public BigDecimal overallRating() {
+        return OverallRating.of(descriptionAccuracyRating, packagingConditionRating,
+                deliveryTimelinessRating, sellerAttentionRating);
+    }
+
     public void addPhoto(String url, int position) {
         photos.add(ReviewPhoto.of(this, url, position));
     }

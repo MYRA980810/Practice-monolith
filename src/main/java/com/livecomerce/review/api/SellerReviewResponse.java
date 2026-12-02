@@ -1,6 +1,7 @@
 package com.livecomerce.review.api;
 
 import com.livecomerce.review.application.query.ReviewView;
+import com.livecomerce.review.application.query.SalesChannel;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -30,7 +31,10 @@ public record SellerReviewResponse(
         boolean anonymous,
         List<String> photoUrls,
         List<ReviewView.ProductRatingInfo> productRatings,
-        OffsetDateTime createdAt
+        OffsetDateTime createdAt,
+        BigDecimal overallRating,
+        SalesChannel salesChannel,
+        String purchasedInLiveTitle
 ) {
     public static SellerReviewResponse from(ReviewView view) {
         return new SellerReviewResponse(
@@ -46,7 +50,10 @@ public record SellerReviewResponse(
                 view.anonymous(),
                 view.photoUrls(),
                 view.productRatings(),
-                view.createdAt()
+                view.createdAt(),
+                view.overallRating(),
+                view.salesChannel(),
+                view.purchasedInLiveTitle()
         );
     }
 }
