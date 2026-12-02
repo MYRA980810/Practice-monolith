@@ -7,8 +7,8 @@ import java.util.UUID;
 
 /**
  * A store card (listing) and the public store page ({@code GET /api/stores/{slug}}).
- * {@code openForSales} is false while the store is temporarily closed (or deactivated);
- * {@code temporarilyClosed} tells the temporary closure apart.
+ * {@code openForSales} is false while the store is temporarily closed (the store page answers 404
+ * for suspended and deactivated stores); {@code temporarilyClosed} tells the temporary closure apart.
  */
 public record StoreCardResponse(
         UUID id,

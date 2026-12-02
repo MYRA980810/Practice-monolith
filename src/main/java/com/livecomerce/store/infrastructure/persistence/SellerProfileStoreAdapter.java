@@ -12,8 +12,8 @@ import java.util.UUID;
 /**
  * The seller's store for the public profile: shown while it is active and not suspended (a store
  * under moderation is never linked), with {@link Store#isOpenForSales()} telling a temporarily
- * closed store apart. Same visibility as {@code GET /api/stores/{slug}}, which also answers 404 for
- * a suspended store.
+ * closed store apart. Same visibility as {@code GET /api/stores/{slug}}, which answers 404 for a
+ * suspended or deactivated store.
  */
 @Component
 @RequiredArgsConstructor

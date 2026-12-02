@@ -75,13 +75,35 @@ class GetStoreServiceTest {
     }
 
     @Test
-    void getBySlug_whenStoreIsSuspended_throwsStoreNotFoundException() {
+    void getBySlug_whenStoreIsSuspended_throwsStoreSuspendedWithoutTheReason() {
         var store = Store.create(USER_ID, "Mi Tienda", "mi-tienda", null, null);
         store.suspend(SuspensionReason.POLICY_VIOLATION);
         when(loadStorePort.loadBySlug("mi-tienda")).thenReturn(Optional.of(store));
 
         assertThatThrownBy(() -> service.getBySlug("mi-tienda"))
-                .isInstanceOf(StoreNotFoundException.class);
+                .isInstanceOf(StoreSuspendedException.class)
+                .hasMessageNotContaining(SuspensionReason.POLICY_VIOLATION.name());
+    }
+
+    @Test
+    void getBySlug_whenStoreIsDeactivated_throwsStoreDeactivated() {
+        var store = Store.create(USER_ID, "Mi Tienda", "mi-tienda", null, null);
+        store.deactivate();
+        when(loadStorePort.loadBySlug("mi-tienda")).thenReturn(Optional.of(store));
+
+        assertThatThrownBy(() -> service.getBySlug("mi-tienda"))
+                .isInstanceOf(StoreDeactivatedException.class);
+    }
+
+    @Test
+    void getBySlug_whenStoreIsBothSuspendedAndDeactivated_suspendedWins() {
+        var store = Store.create(USER_ID, "Mi Tienda", "mi-tienda", null, null);
+        store.deactivate();
+        store.suspend(SuspensionReason.POLICY_VIOLATION);
+        when(loadStorePort.loadBySlug("mi-tienda")).thenReturn(Optional.of(store));
+
+        assertThatThrownBy(() -> service.getBySlug("mi-tienda"))
+                .isInstanceOf(StoreSuspendedException.class);
     }
 
     @Test

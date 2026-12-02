@@ -24,10 +24,15 @@ public class GetStoreService implements GetStoreUseCase {
 
     @Override
     public Store getBySlug(String slug) {
-        // A suspended store is under moderation: publicly indistinguishable from an unknown slug.
-        return loadStorePort.loadBySlug(slug)
-                .filter(store -> !store.isSuspended())
-                .orElseThrow(() -> new StoreNotFoundException(slug));
+        var store = loadStorePort.loadBySlug(slug).orElseThrow(() -> new StoreNotFoundException(slug));
+        // Suspension (platform) wins over deactivation (seller); a temporary closure is still shown.
+        if (store.isSuspended()) {
+            throw new StoreSuspendedException(slug);
+        }
+        if (!store.isActive()) {
+            throw new StoreDeactivatedException(slug);
+        }
+        return store;
     }
 
     @Override
