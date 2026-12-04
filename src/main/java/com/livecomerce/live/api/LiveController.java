@@ -191,10 +191,26 @@ class LiveController {
         return ResponseEntity.ok(liveFeedCardAssembler.assembleUpcomingCards(page).map(LiveUpcomingCardResponse::from));
     }
 
+    /**
+     * The seller's lives, optionally filtered by {@code status}. Without a {@code page} parameter
+     * the response is the full JSON array (unchanged legacy contract). With {@code page} it is a
+     * {@link Page} ({@code size}: default 20, capped at 100) in a fixed order — see
+     * {@link LoadLivePort#loadBySellerIdAndStatus(UUID, LiveStatus, Pageable)}; a client
+     * {@code sort} is ignored.
+     */
     @GetMapping("/api/lives")
-    ResponseEntity<List<LiveResponse>> listBySeller(
+    ResponseEntity<?> listBySeller(
             @RequestParam UUID sellerId,
-            @RequestParam(required = false) String status) {
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Integer page,
+            @PageableDefault(size = 20) Pageable pageable) {
+
+        if (page != null) {
+            var lives = status != null
+                    ? loadLivePort.loadBySellerIdAndStatus(sellerId, LiveStatus.fromCode(status), pageable)
+                    : loadLivePort.loadBySellerId(sellerId, pageable);
+            return ResponseEntity.ok(lives.map(LiveResponse::from));
+        }
 
         var lives = status != null
                 ? loadLivePort.loadBySellerIdAndStatus(sellerId, LiveStatus.fromCode(status))

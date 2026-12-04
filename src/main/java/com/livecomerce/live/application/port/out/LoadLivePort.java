@@ -22,6 +22,21 @@ public interface LoadLivePort {
 
     List<Live> loadBySellerIdAndStatus(UUID sellerId, LiveStatus status);
 
+    /**
+     * A page of the seller's lives in any status, most recent activity first: by the latest of
+     * {@code endedAt}, {@code startedAt}, {@code scheduledAt} (in that precedence) descending,
+     * lives with none of them last, ties broken by id descending. The pageable's sort is ignored.
+     */
+    Page<Live> loadBySellerId(UUID sellerId, Pageable pageable);
+
+    /**
+     * A page of the seller's lives in {@code status}. {@code SCHEDULED} lives come soonest first
+     * ({@code scheduledAt} ascending, unscheduled last); every other status uses the order of
+     * {@link #loadBySellerId(UUID, Pageable)}. Ties are broken by id descending; the pageable's
+     * sort is ignored.
+     */
+    Page<Live> loadBySellerIdAndStatus(UUID sellerId, LiveStatus status, Pageable pageable);
+
     Page<Live> loadByStatus(LiveStatus status, Pageable pageable);
 
     Page<Live> loadUpcoming(Pageable pageable);
