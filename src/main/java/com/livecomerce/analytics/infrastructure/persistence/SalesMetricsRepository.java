@@ -24,13 +24,20 @@ interface SalesMetricsRepository extends JpaRepository<OrderSalesEntity, UUID> {
                                                   @Param("from") OffsetDateTime from,
                                                   @Param("to") OffsetDateTime to);
 
+    /**
+     * Order counts come from {@code orders.status} over every order of the seller in the range: a
+     * CANCELLED order never has PAID items, so counting from paid items would never see it.
+     */
     @Query(value = """
-            SELECT COALESCE(SUM(oi.subtotal), 0) AS total_revenue,
-                   COUNT(DISTINCT o.id) AS total_orders,
-                   COUNT(DISTINCT CASE WHEN o.status IN ('PAID','SHIPPED','DELIVERED') THEN o.id END) AS paid_orders,
-                   COUNT(DISTINCT CASE WHEN o.status = 'CANCELLED' THEN o.id END) AS cancelled_orders
+            SELECT (SELECT COALESCE(SUM(oi.subtotal), 0)
+                    FROM orders ro
+                    JOIN order_items oi ON oi.order_id = ro.id AND oi.status = 'PAID'
+                    WHERE ro.seller_id = :sellerId
+                      AND ro.created_at >= :from AND ro.created_at < :to) AS total_revenue,
+                   COUNT(*) AS total_orders,
+                   COUNT(*) FILTER (WHERE o.status IN ('PAID','SHIPPED','DELIVERED')) AS paid_orders,
+                   COUNT(*) FILTER (WHERE o.status = 'CANCELLED') AS cancelled_orders
             FROM orders o
-            JOIN order_items oi ON oi.order_id = o.id AND oi.status = 'PAID'
             WHERE o.seller_id = :sellerId
               AND o.created_at >= :from AND o.created_at < :to
             """, nativeQuery = true)

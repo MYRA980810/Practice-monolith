@@ -93,6 +93,23 @@ class AnalyticsPersistenceAdapterTest {
         assertThat(comparison.liveOrders()).isEqualTo(1L);
     }
 
+    @Test
+    void loadSummary_cancelledOrder_countsTowardsTheCancellationRate() {
+        var seller = seedUser("SELLER");
+        var live   = seedLive(seller);
+        var paid   = seedPaidOrder(seller, live, OffsetDateTime.now(), new BigDecimal("4.00"));
+        seedPaidItem(paid, new BigDecimal("50.00"));
+        // a cancelled order never gets PAID items: its reservation expired
+        var cancelled = seedOrder(seller, live, null, "LIVE", "CANCELLED");
+        seedItem(cancelled, new BigDecimal("20.00"), "EXPIRED", "HOT_PRODUCT");
+
+        var summary = adapter.loadSummary(seller, from, to);
+
+        assertThat(summary.cancelledOrders()).isEqualTo(1L);
+        assertThat(summary.totalOrders()).isEqualTo(2L);
+        assertThat(summary.cancellationRate()).isEqualTo(0.5);
+    }
+
     // --- seeding helpers ---
 
     private UUID seedUser(String role) {
@@ -123,6 +140,23 @@ class AnalyticsPersistenceAdapterTest {
                 """, orderId, seedUser("BUYER"), liveId, sellerId, paidAt,
                 commission == null ? null : new BigDecimal("0.0800"), commission);
         return orderId;
+    }
+
+    private UUID seedOrder(UUID sellerId, UUID liveId, UUID storeId, String channel, String status) {
+        var orderId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO orders (id, buyer_id, live_id, store_id, seller_id, sales_channel, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, orderId, seedUser("BUYER"), liveId, storeId, sellerId, channel, status);
+        return orderId;
+    }
+
+    private void seedItem(UUID orderId, BigDecimal subtotal, String status, String itemType) {
+        jdbc.update("""
+                INSERT INTO order_items (id, order_id, product_name, unit_price, quantity, subtotal, status,
+                    paid_at, item_type)
+                VALUES (?, ?, 'Item', ?, 1, ?, ?, CASE WHEN ? = 'PAID' THEN now() END, ?)
+                """, UUID.randomUUID(), orderId, subtotal, subtotal, status, status, itemType);
     }
 
     private void seedPaidItem(UUID orderId, BigDecimal subtotal) {
