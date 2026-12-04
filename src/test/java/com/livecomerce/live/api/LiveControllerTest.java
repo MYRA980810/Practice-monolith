@@ -1,6 +1,7 @@
 package com.livecomerce.live.api;
 
-import com.livecomerce.live.LoadSellerAvatarsPort;
+import com.livecomerce.live.LoadSellerCardsPort;
+import com.livecomerce.live.LoadSellerCardsPort.SellerCard;
 import com.livecomerce.live.LoadSellerNamesPort;
 import com.livecomerce.live.LoadStoreOwnerPort;
 import com.livecomerce.live.application.LiveFeedCardAssembler;
@@ -93,7 +94,7 @@ class LiveControllerTest {
     @MockitoBean ViewerCountPort viewerCountPort;
     @MockitoBean LoadStoreOwnerPort loadStoreOwnerPort;
     @MockitoBean LoadSellerNamesPort loadSellerNamesPort;
-    @MockitoBean LoadSellerAvatarsPort loadSellerAvatarsPort;
+    @MockitoBean LoadSellerCardsPort loadSellerCardsPort;
 
     private static final UUID SELLER_ID = UUID.randomUUID();
     private static final UUID LIVE_ID   = UUID.randomUUID();
@@ -544,8 +545,8 @@ class LiveControllerTest {
         when(loadLivePort.loadByStatus(eq(LiveStatus.LIVE), any()))
                 .thenReturn(new PageImpl<>(List.of(live)));
         when(viewerCountPort.get(any())).thenReturn(0L);
-        when(loadSellerNamesPort.loadNames(Set.of(SELLER_ID)))
-                .thenReturn(Map.of(SELLER_ID, "Jane Doe"));
+        when(loadSellerCardsPort.loadCards(Set.of(SELLER_ID)))
+                .thenReturn(Map.of(SELLER_ID, new SellerCard("Jane Doe", null)));
 
         mvc.perform(get("/api/lives/active"))
                 .andExpect(status().isOk())
@@ -562,7 +563,7 @@ class LiveControllerTest {
         when(loadLivePort.loadByStatus(eq(LiveStatus.LIVE), any()))
                 .thenReturn(new PageImpl<>(List.of(live1, live2)));
         when(viewerCountPort.get(any())).thenReturn(0L);
-        when(loadSellerNamesPort.loadNames(Set.of(SELLER_ID))).thenReturn(Map.of(SELLER_ID, "Jane Doe"));
+        when(loadSellerCardsPort.loadCards(Set.of(SELLER_ID))).thenReturn(Map.of(SELLER_ID, new SellerCard("Jane Doe", null)));
 
         mvc.perform(get("/api/lives/active"))
                 .andExpect(status().isOk())
@@ -570,7 +571,7 @@ class LiveControllerTest {
                 .andExpect(jsonPath("$.content[0].storeId").doesNotExist())
                 .andExpect(jsonPath("$.content[1].sellerName").value("Jane Doe"));
 
-        verify(loadSellerNamesPort, times(1)).loadNames(any());
+        verify(loadSellerCardsPort, times(1)).loadCards(any());
     }
 
     @Test
@@ -578,8 +579,8 @@ class LiveControllerTest {
         asBuyer();
         var live = buildScheduledLive(java.time.Instant.now().plusSeconds(3600));
         when(loadLivePort.loadUpcoming(any())).thenReturn(new PageImpl<>(List.of(live)));
-        when(loadSellerNamesPort.loadNames(Set.of(SELLER_ID)))
-                .thenReturn(Map.of(SELLER_ID, "Jane Doe"));
+        when(loadSellerCardsPort.loadCards(Set.of(SELLER_ID)))
+                .thenReturn(Map.of(SELLER_ID, new SellerCard("Jane Doe", null)));
 
         mvc.perform(get("/api/lives/upcoming"))
                 .andExpect(status().isOk())
@@ -594,8 +595,8 @@ class LiveControllerTest {
         when(loadLivePort.loadByStatus(eq(LiveStatus.LIVE), any()))
                 .thenReturn(new PageImpl<>(List.of(live)));
         when(viewerCountPort.get(any())).thenReturn(0L);
-        when(loadSellerAvatarsPort.loadAvatarUrls(Set.of(SELLER_ID)))
-                .thenReturn(Map.of(SELLER_ID, "https://cdn/jane.png"));
+        when(loadSellerCardsPort.loadCards(Set.of(SELLER_ID)))
+                .thenReturn(Map.of(SELLER_ID, new SellerCard("Jane Doe", "https://cdn/jane.png")));
 
         mvc.perform(get("/api/lives/active"))
                 .andExpect(status().isOk())
@@ -610,7 +611,7 @@ class LiveControllerTest {
         when(loadLivePort.loadByStatus(eq(LiveStatus.LIVE), any()))
                 .thenReturn(new PageImpl<>(List.of(live)));
         when(viewerCountPort.get(any())).thenReturn(0L);
-        when(loadSellerAvatarsPort.loadAvatarUrls(Set.of(SELLER_ID))).thenReturn(Map.of());
+        when(loadSellerCardsPort.loadCards(Set.of(SELLER_ID))).thenReturn(Map.of(SELLER_ID, new SellerCard("Jane Doe", null)));
 
         mvc.perform(get("/api/lives/active"))
                 .andExpect(status().isOk())
@@ -625,15 +626,46 @@ class LiveControllerTest {
         var withoutAvatar = Live.create(otherSeller, "Other", null,
                 java.time.Instant.now().plusSeconds(7200), 60, null);
         when(loadLivePort.loadUpcoming(any())).thenReturn(new PageImpl<>(List.of(withAvatar, withoutAvatar)));
-        when(loadSellerAvatarsPort.loadAvatarUrls(Set.of(SELLER_ID, otherSeller)))
-                .thenReturn(Map.of(SELLER_ID, "https://cdn/jane.png"));
+        when(loadSellerCardsPort.loadCards(Set.of(SELLER_ID, otherSeller)))
+                .thenReturn(Map.of(SELLER_ID, new SellerCard("Jane Doe", "https://cdn/jane.png")));
 
         mvc.perform(get("/api/lives/upcoming"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].sellerAvatarUrl").value("https://cdn/jane.png"))
                 .andExpect(jsonPath("$.content[1].sellerAvatarUrl").value(nullValue()));
 
-        verify(loadSellerAvatarsPort, times(1)).loadAvatarUrls(any());
+        verify(loadSellerCardsPort, times(1)).loadCards(any());
+    }
+
+    @Test
+    void listActiveLives_whenSellerCardLookupFails_still200_withNamesAndNullAvatars() throws Exception {
+        asBuyer();
+        var live = buildLive();
+        live.start();
+        when(loadLivePort.loadByStatus(eq(LiveStatus.LIVE), any()))
+                .thenReturn(new PageImpl<>(List.of(live)));
+        when(viewerCountPort.get(any())).thenReturn(0L);
+        when(loadSellerCardsPort.loadCards(any())).thenThrow(new IllegalStateException("avatar boom"));
+        when(loadSellerNamesPort.loadNames(Set.of(SELLER_ID))).thenReturn(Map.of(SELLER_ID, "Jane Doe"));
+
+        mvc.perform(get("/api/lives/active"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].sellerName").value("Jane Doe"))
+                .andExpect(jsonPath("$.content[0].sellerAvatarUrl").value(nullValue()));
+    }
+
+    @Test
+    void listUpcomingLives_whenSellerCardLookupFails_still200_withNamesAndNullAvatars() throws Exception {
+        asBuyer();
+        var live = buildScheduledLive(java.time.Instant.now().plusSeconds(3600));
+        when(loadLivePort.loadUpcoming(any())).thenReturn(new PageImpl<>(List.of(live)));
+        when(loadSellerCardsPort.loadCards(any())).thenThrow(new IllegalStateException("avatar boom"));
+        when(loadSellerNamesPort.loadNames(Set.of(SELLER_ID))).thenReturn(Map.of(SELLER_ID, "Jane Doe"));
+
+        mvc.perform(get("/api/lives/upcoming"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].sellerName").value("Jane Doe"))
+                .andExpect(jsonPath("$.content[0].sellerAvatarUrl").value(nullValue()));
     }
 
     // --- Category ---

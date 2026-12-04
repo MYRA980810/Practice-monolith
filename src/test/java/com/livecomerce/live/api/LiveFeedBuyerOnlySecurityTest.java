@@ -1,7 +1,7 @@
 package com.livecomerce.live.api;
 
 import com.livecomerce.auth.infrastructure.security.ProductionSecurityTestConfig;
-import com.livecomerce.live.LoadSellerAvatarsPort;
+import com.livecomerce.live.LoadSellerCardsPort;
 import com.livecomerce.live.LoadSellerNamesPort;
 import com.livecomerce.live.LoadStoreOwnerPort;
 import com.livecomerce.live.StreamTicketStoreUnavailableException;
@@ -98,7 +98,7 @@ class LiveFeedBuyerOnlySecurityTest {
     @MockitoBean ViewerCountPort viewerCountPort;
     @MockitoBean LoadStoreOwnerPort loadStoreOwnerPort;
     @MockitoBean LoadSellerNamesPort loadSellerNamesPort;
-    @MockitoBean LoadSellerAvatarsPort loadSellerAvatarsPort;
+    @MockitoBean LoadSellerCardsPort loadSellerCardsPort;
 
     @BeforeEach
     void stubFeedQueries() {
