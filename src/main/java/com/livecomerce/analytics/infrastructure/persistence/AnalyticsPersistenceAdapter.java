@@ -61,8 +61,11 @@ class AnalyticsPersistenceAdapter implements LoadSalesMetricsPort, LoadChannelMe
                 ? totalRevenue.divide(BigDecimal.valueOf(paidOrders), 2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
 
-        double cancellationRate = totalOrders > 0
-                ? (double) cancelledOrders / totalOrders
+        // Divided by CLOSED orders only (sold + cancelled): OPEN orders have no outcome yet, so they
+        // count in totalOrders but not in the rate's divisor.
+        long closedOrders = paidOrders + cancelledOrders;
+        double cancellationRate = closedOrders > 0
+                ? (double) cancelledOrders / closedOrders
                 : 0.0;
 
         long totalItems = salesMetricsRepository.countTotalItems(sellerId, from, to);

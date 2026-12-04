@@ -112,6 +112,36 @@ class AnalyticsPersistenceAdapterTest {
         assertThat(summary.cancellationRate()).isEqualTo(0.5);
     }
 
+    @Test
+    void loadSummary_cancellationRate_dividesByClosedOrdersOnly() {
+        var seller = seedUser("SELLER");
+        var live   = seedLive(seller);
+        for (var status : java.util.List.of("PAID", "PAID", "SHIPPED", "SHIPPED", "DELIVERED", "DELIVERED")) {
+            seedOrder(seller, live, null, "LIVE", status);
+        }
+        seedOrder(seller, live, null, "LIVE", "CANCELLED");
+        seedOrder(seller, live, null, "LIVE", "CANCELLED");
+        seedOrder(seller, live, null, "LIVE", "OPEN");
+        seedOrder(seller, live, null, "LIVE", "OPEN");
+
+        var summary = adapter.loadSummary(seller, from, to);
+
+        // 2 cancelled / (6 sold + 2 cancelled); OPEN orders are not closed
+        assertThat(summary.cancellationRate()).isEqualTo(0.25);
+        assertThat(summary.totalOrders()).isEqualTo(10L);
+    }
+
+    @Test
+    void loadSummary_noClosedOrders_cancellationRateIsZero() {
+        var seller = seedUser("SELLER");
+        seedOrder(seller, seedLive(seller), null, "LIVE", "OPEN");
+
+        var summary = adapter.loadSummary(seller, from, to);
+
+        assertThat(summary.cancellationRate()).isZero();
+        assertThat(summary.totalOrders()).isEqualTo(1L);
+    }
+
     // --- a sale: PAID/SHIPPED/DELIVERED orders, product items only (same rule as the commission GMV) ---
 
     @Test
