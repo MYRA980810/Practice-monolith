@@ -1,5 +1,6 @@
 package com.livecomerce.live.application;
 
+import com.livecomerce.live.LoadSellerAvatarsPort;
 import com.livecomerce.live.LoadSellerNamesPort;
 import com.livecomerce.live.application.port.out.LoadLivePort.CategoryLiveCount;
 import com.livecomerce.live.application.port.out.ViewerCountPort;
@@ -31,6 +32,7 @@ class LiveFeedCardAssemblerTest {
 
     @Mock ViewerCountPort     viewerCountPort;
     @Mock LoadSellerNamesPort loadSellerNamesPort;
+    @Mock LoadSellerAvatarsPort loadSellerAvatarsPort;
     @InjectMocks LiveFeedCardAssembler sut;
 
     private static final UUID SELLER_ID   = UUID.randomUUID();
@@ -75,7 +77,7 @@ class LiveFeedCardAssemblerTest {
         var cards = sut.assembleFeedCards(page);
 
         assertThat(cards.getTotalElements()).isEqualTo(3);
-        assertThat(cards.getContent()).extracting(LiveFeedCard::sellerName)
+        assertThat(cards.getContent()).extracting(listed -> listed.card().sellerName())
                 .containsExactly("Jane", "Jane", "John");
         verify(loadSellerNamesPort, times(1)).loadNames(any());
     }
@@ -85,7 +87,7 @@ class LiveFeedCardAssemblerTest {
         var cards = sut.assembleFeedCards(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
 
         assertThat(cards.getContent()).isEmpty();
-        verifyNoInteractions(loadSellerNamesPort, viewerCountPort);
+        verifyNoInteractions(loadSellerNamesPort, loadSellerAvatarsPort, viewerCountPort);
     }
 
     @Test
@@ -146,5 +148,54 @@ class LiveFeedCardAssemblerTest {
         assertThat(card.scheduledAt()).isEqualTo(scheduledAt);
         assertThat(card.categoryId()).isEqualTo(CATEGORY_ID);
         verify(viewerCountPort, never()).get(any());
+    }
+
+    @Test
+    void assembleFeedCards_resolvesSellerAvatarsInOneBatchLookup_missingAvatarIsNull() {
+        var a = live(SELLER_ID, "A");
+        var b = live(SELLER_ID, "B");
+        var c = live(OTHER_SELLER_ID, "C");
+        when(viewerCountPort.get(any())).thenReturn(1L);
+        when(loadSellerNamesPort.loadNames(Set.of(SELLER_ID, OTHER_SELLER_ID))).thenReturn(Map.of());
+        when(loadSellerAvatarsPort.loadAvatarUrls(Set.of(SELLER_ID, OTHER_SELLER_ID)))
+                .thenReturn(Map.of(SELLER_ID, "https://cdn/jane.png"));
+        var page = new PageImpl<>(List.of(a, b, c), PageRequest.of(0, 20), 3);
+
+        var cards = sut.assembleFeedCards(page);
+
+        assertThat(cards.getContent()).extracting(LiveFeedListingCard::sellerAvatarUrl)
+                .containsExactly("https://cdn/jane.png", "https://cdn/jane.png", null);
+        assertThat(cards.getContent()).extracting(listed -> listed.card().id())
+                .containsExactly(a.getId(), b.getId(), c.getId());
+        verify(loadSellerAvatarsPort, times(1)).loadAvatarUrls(any());
+    }
+
+    @Test
+    void feedStreamCards_neverResolveAvatars_soStreamPayloadsStayUnchanged() {
+        var a = live(SELLER_ID, "A");
+        when(loadSellerNamesPort.loadNames(any())).thenReturn(Map.of(SELLER_ID, "Jane"));
+        when(viewerCountPort.get(a.getId())).thenReturn(3L);
+
+        sut.assembleFeedCard(a);
+        sut.assembleSnapshotCards(List.of(a));
+
+        verifyNoInteractions(loadSellerAvatarsPort);
+    }
+
+    @Test
+    void assembleUpcomingCards_resolvesSellerAvatarsInOneBatchLookup_missingAvatarIsNull() {
+        var scheduledAt = Instant.now().plusSeconds(3600);
+        var withAvatar = Live.create(SELLER_ID, "Soon", null, scheduledAt, 60, CATEGORY_ID);
+        var withoutAvatar = Live.create(OTHER_SELLER_ID, "Later", null, scheduledAt, 60, CATEGORY_ID);
+        when(loadSellerNamesPort.loadNames(any())).thenReturn(Map.of());
+        when(loadSellerAvatarsPort.loadAvatarUrls(Set.of(SELLER_ID, OTHER_SELLER_ID)))
+                .thenReturn(Map.of(SELLER_ID, "https://cdn/jane.png"));
+
+        var cards = sut.assembleUpcomingCards(
+                new PageImpl<>(List.of(withAvatar, withoutAvatar), PageRequest.of(0, 20), 2));
+
+        assertThat(cards.getContent()).extracting(LiveUpcomingCard::sellerAvatarUrl)
+                .containsExactly("https://cdn/jane.png", null);
+        verify(loadSellerAvatarsPort, times(1)).loadAvatarUrls(any());
     }
 }

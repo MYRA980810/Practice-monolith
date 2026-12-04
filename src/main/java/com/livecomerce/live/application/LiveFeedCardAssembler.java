@@ -1,5 +1,6 @@
 package com.livecomerce.live.application;
 
+import com.livecomerce.live.LoadSellerAvatarsPort;
 import com.livecomerce.live.LoadSellerNamesPort;
 import com.livecomerce.live.application.port.out.ViewerCountPort;
 import com.livecomerce.live.domain.Live;
@@ -19,17 +20,23 @@ import java.util.stream.Collectors;
  * seller's display name (every live belongs to the seller) and, for
  * active lives, the current viewer count. Single source of card assembly for the
  * paged feed endpoints and for single-live consumers.
+ *
+ * <p>The seller's avatar is only resolved for the paged listings: the stream cards
+ * ({@link #assembleFeedCard}, {@link #assembleSnapshotCards}) keep their payload unchanged.
  */
 @Component
 @RequiredArgsConstructor
 public class LiveFeedCardAssembler {
 
-    private final ViewerCountPort     viewerCountPort;
-    private final LoadSellerNamesPort loadSellerNamesPort;
+    private final ViewerCountPort       viewerCountPort;
+    private final LoadSellerNamesPort   loadSellerNamesPort;
+    private final LoadSellerAvatarsPort loadSellerAvatarsPort;
 
-    public Page<LiveFeedCard> assembleFeedCards(Page<Live> lives) {
+    public Page<LiveFeedListingCard> assembleFeedCards(Page<Live> lives) {
         var names = resolveSellerNames(lives.getContent());
-        return lives.map(live -> toFeedCard(live, names.get(live.getId())));
+        var avatars = resolveSellerAvatars(lives.getContent());
+        return lives.map(live -> new LiveFeedListingCard(
+                toFeedCard(live, names.get(live.getId())), avatars.get(live.getSellerId())));
     }
 
     public LiveFeedCard assembleFeedCard(Live live) {
@@ -60,7 +67,8 @@ public class LiveFeedCardAssembler {
 
     public Page<LiveUpcomingCard> assembleUpcomingCards(Page<Live> lives) {
         var names = resolveSellerNames(lives.getContent());
-        return lives.map(live -> toUpcomingCard(live, names.get(live.getId())));
+        var avatars = resolveSellerAvatars(lives.getContent());
+        return lives.map(live -> toUpcomingCard(live, names.get(live.getId()), avatars.get(live.getSellerId())));
     }
 
     private LiveFeedCard toFeedCard(Live live, String sellerName) {
@@ -80,12 +88,13 @@ public class LiveFeedCardAssembler {
         );
     }
 
-    private LiveUpcomingCard toUpcomingCard(Live live, String sellerName) {
+    private LiveUpcomingCard toUpcomingCard(Live live, String sellerName, String sellerAvatarUrl) {
         return new LiveUpcomingCard(
                 live.getId(),
                 live.getSellerId(),
                 live.getTitle(),
                 sellerName,
+                sellerAvatarUrl,
                 live.getThumbnailUrl(),
                 live.getScheduledAt(),
                 live.getCategoryId()
@@ -110,5 +119,13 @@ public class LiveFeedCardAssembler {
             namesByLiveId.put(live.getId(), sellerNames.get(live.getSellerId()));
         }
         return namesByLiveId;
+    }
+
+    /** Each seller's avatar, keyed by seller id, in one batch lookup; absent when it has none. */
+    private Map<UUID, String> resolveSellerAvatars(List<Live> lives) {
+        Set<UUID> sellerIds = lives.stream()
+                .map(Live::getSellerId)
+                .collect(Collectors.toSet());
+        return sellerIds.isEmpty() ? Map.of() : loadSellerAvatarsPort.loadAvatarUrls(sellerIds);
     }
 }

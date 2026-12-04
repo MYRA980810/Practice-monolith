@@ -1,5 +1,6 @@
 package com.livecomerce.live.api;
 
+import com.livecomerce.live.LoadSellerAvatarsPort;
 import com.livecomerce.live.LoadSellerNamesPort;
 import com.livecomerce.live.LoadStoreOwnerPort;
 import com.livecomerce.live.application.LiveFeedCardAssembler;
@@ -45,6 +46,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
@@ -90,6 +92,7 @@ class LiveControllerTest {
     @MockitoBean ViewerCountPort viewerCountPort;
     @MockitoBean LoadStoreOwnerPort loadStoreOwnerPort;
     @MockitoBean LoadSellerNamesPort loadSellerNamesPort;
+    @MockitoBean LoadSellerAvatarsPort loadSellerAvatarsPort;
 
     private static final UUID SELLER_ID = UUID.randomUUID();
     private static final UUID LIVE_ID   = UUID.randomUUID();
@@ -580,6 +583,56 @@ class LiveControllerTest {
         mvc.perform(get("/api/lives/upcoming"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].sellerName").value("Jane Doe"));
+    }
+
+    @Test
+    void listActiveLives_exposesSellerAvatarUrl() throws Exception {
+        asBuyer();
+        var live = buildLive();
+        live.start();
+        when(loadLivePort.loadByStatus(eq(LiveStatus.LIVE), any()))
+                .thenReturn(new PageImpl<>(List.of(live)));
+        when(viewerCountPort.get(any())).thenReturn(0L);
+        when(loadSellerAvatarsPort.loadAvatarUrls(Set.of(SELLER_ID)))
+                .thenReturn(Map.of(SELLER_ID, "https://cdn/jane.png"));
+
+        mvc.perform(get("/api/lives/active"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].sellerAvatarUrl").value("https://cdn/jane.png"));
+    }
+
+    @Test
+    void listActiveLives_sellerWithoutAvatar_sellerAvatarUrlIsNull() throws Exception {
+        asBuyer();
+        var live = buildLive();
+        live.start();
+        when(loadLivePort.loadByStatus(eq(LiveStatus.LIVE), any()))
+                .thenReturn(new PageImpl<>(List.of(live)));
+        when(viewerCountPort.get(any())).thenReturn(0L);
+        when(loadSellerAvatarsPort.loadAvatarUrls(Set.of(SELLER_ID))).thenReturn(Map.of());
+
+        mvc.perform(get("/api/lives/active"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].sellerAvatarUrl").value(nullValue()));
+    }
+
+    @Test
+    void listUpcomingLives_exposesSellerAvatarUrl_nullWhenMissing() throws Exception {
+        asBuyer();
+        var otherSeller = UUID.randomUUID();
+        var withAvatar = buildScheduledLive(java.time.Instant.now().plusSeconds(3600));
+        var withoutAvatar = Live.create(otherSeller, "Other", null,
+                java.time.Instant.now().plusSeconds(7200), 60, null);
+        when(loadLivePort.loadUpcoming(any())).thenReturn(new PageImpl<>(List.of(withAvatar, withoutAvatar)));
+        when(loadSellerAvatarsPort.loadAvatarUrls(Set.of(SELLER_ID, otherSeller)))
+                .thenReturn(Map.of(SELLER_ID, "https://cdn/jane.png"));
+
+        mvc.perform(get("/api/lives/upcoming"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].sellerAvatarUrl").value("https://cdn/jane.png"))
+                .andExpect(jsonPath("$.content[1].sellerAvatarUrl").value(nullValue()));
+
+        verify(loadSellerAvatarsPort, times(1)).loadAvatarUrls(any());
     }
 
     // --- Category ---

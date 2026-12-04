@@ -11,6 +11,7 @@ public record LiveUpcomingCard(
         UUID sellerId,
         String title,
         @Nullable String sellerName,
+        @Nullable String sellerAvatarUrl,
         @Nullable String thumbnailUrl,
         Instant scheduledAt,
         @Nullable UUID categoryId
