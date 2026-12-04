@@ -149,6 +149,22 @@ class AnalyticsPersistenceAdapterTest {
         assertThat(comparison.liveOrders()).isZero();
     }
 
+    // --- store ranking sales volume ---
+
+    @Test
+    void loadRecentSalesVolume_ignoresLiveOrdersThatCarryTheStore() {
+        var store = seedStore();
+        var storeOrder = seedOrder(store.sellerId(), null, store.storeId(), "STORE", "PAID");
+        seedItem(storeOrder, new BigDecimal("40.00"), "PAID", "HOT_PRODUCT");
+        // a live order of the same seller still persists the seller's store_id
+        var liveOrder = seedOrder(store.sellerId(), seedLive(store.sellerId()), store.storeId(), "LIVE", "PAID");
+        seedItem(liveOrder, new BigDecimal("60.00"), "PAID", "HOT_PRODUCT");
+
+        var volumes = adapter.loadRecentSalesVolume(java.util.Set.of(store.storeId()), from, to);
+
+        assertThat(volumes.get(store.storeId())).isEqualByComparingTo("40.00");
+    }
+
     private record SeededStore(UUID storeId, UUID sellerId) {}
 
     /**

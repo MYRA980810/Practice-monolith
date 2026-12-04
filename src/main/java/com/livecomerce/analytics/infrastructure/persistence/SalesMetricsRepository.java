@@ -12,11 +12,16 @@ import java.util.UUID;
 
 interface SalesMetricsRepository extends JpaRepository<OrderSalesEntity, UUID> {
 
+    /**
+     * Store-channel sales per store. LIVE orders also persist the seller's {@code store_id}, so
+     * {@code sales_channel} must filter them out or live sales would rank as store sales.
+     */
     @Query(value = """
             SELECT o.store_id AS storeId, COALESCE(SUM(oi.subtotal), 0) AS volume
             FROM orders o
             JOIN order_items oi ON oi.order_id = o.id AND oi.status = 'PAID'
             WHERE o.store_id IN :storeIds
+              AND o.sales_channel = 'STORE'
               AND o.created_at >= :from AND o.created_at < :to
             GROUP BY o.store_id
             """, nativeQuery = true)
