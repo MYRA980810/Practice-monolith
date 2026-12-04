@@ -1,5 +1,7 @@
 package com.livecomerce.analytics.infrastructure.persistence;
 
+import com.livecomerce.analytics.domain.Period;
+import com.livecomerce.analytics.domain.RevenueByPeriod;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
@@ -110,6 +112,59 @@ class AnalyticsPersistenceAdapterTest {
         assertThat(summary.cancellationRate()).isEqualTo(0.5);
     }
 
+    // --- a sale: PAID/SHIPPED/DELIVERED orders, product items only (same rule as the commission GMV) ---
+
+    @Test
+    void loadSummary_countsOnlyProductItemsOfSoldOrders() {
+        var sale = seedShippingAndOpenOrders();
+
+        var summary = adapter.loadSummary(sale.sellerId(), from, to);
+
+        assertThat(summary.totalRevenue()).isEqualByComparingTo("100.00");
+        assertThat(summary.paidOrders()).isEqualTo(1L);
+        assertThat(summary.averageOrderValue()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void loadRevenueByPeriod_countsOnlyProductItemsOfSoldOrders() {
+        var sale = seedShippingAndOpenOrders();
+
+        var buckets = adapter.loadRevenueByPeriod(sale.sellerId(), Period.DAILY, from, to);
+
+        assertThat(buckets.stream().map(RevenueByPeriod::revenue).reduce(BigDecimal.ZERO, BigDecimal::add))
+                .isEqualByComparingTo("100.00");
+        assertThat(buckets.stream().mapToLong(RevenueByPeriod::orderCount).sum()).isEqualTo(1L);
+    }
+
+    @Test
+    void loadChannelComparison_countsOnlyProductItemsOfSoldOrders() {
+        var sale = seedShippingAndOpenOrders();
+
+        var comparison = adapter.loadChannelComparison(sale.sellerId(), from, to);
+
+        assertThat(comparison.storeRevenue()).isEqualByComparingTo("100.00");
+        assertThat(comparison.storeOrders()).isEqualTo(1L);
+        assertThat(comparison.storeAov()).isEqualByComparingTo("100.00");
+        assertThat(comparison.liveRevenue()).isEqualByComparingTo("0");
+        assertThat(comparison.liveOrders()).isZero();
+    }
+
+    private record SeededStore(UUID storeId, UUID sellerId) {}
+
+    /**
+     * A PAID store order with a 100.00 product and 20.00 of shipping, plus an OPEN live order
+     * whose 30.00 item is already PAID. Only the 100.00 product is a sale.
+     */
+    private SeededStore seedShippingAndOpenOrders() {
+        var store = seedStore();
+        var paid  = seedOrder(store.sellerId(), null, store.storeId(), "STORE", "PAID");
+        seedItem(paid, new BigDecimal("100.00"), "PAID", "HOT_PRODUCT");
+        seedItem(paid, new BigDecimal("20.00"), "PAID", "SHIPPING");
+        var open  = seedOrder(store.sellerId(), seedLive(store.sellerId()), null, "LIVE", "OPEN");
+        seedItem(open, new BigDecimal("30.00"), "PAID", "HOT_PRODUCT");
+        return store;
+    }
+
     // --- seeding helpers ---
 
     private UUID seedUser(String role) {
@@ -140,6 +195,16 @@ class AnalyticsPersistenceAdapterTest {
                 """, orderId, seedUser("BUYER"), liveId, sellerId, paidAt,
                 commission == null ? null : new BigDecimal("0.0800"), commission);
         return orderId;
+    }
+
+    private SeededStore seedStore() {
+        var sellerId = seedUser("SELLER");
+        var storeId  = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO stores (id, user_id, name, slug)
+                VALUES (?, ?, 'Test Store', ?)
+                """, storeId, sellerId, "store-" + storeId);
+        return new SeededStore(storeId, sellerId);
     }
 
     private UUID seedOrder(UUID sellerId, UUID liveId, UUID storeId, String channel, String status) {

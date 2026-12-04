@@ -27,15 +27,20 @@ interface SalesMetricsRepository extends JpaRepository<OrderSalesEntity, UUID> {
     /**
      * Order counts come from {@code orders.status} over every order of the seller in the range: a
      * CANCELLED order never has PAID items, so counting from paid items would never see it.
+     * Revenue and paid orders follow {@link com.livecomerce.shared.SaleDefinition}, carried by the
+     * {@code soldStatuses}, {@code soldItemStatus} and {@code nonSaleItemType} parameters.
      */
     @Query(value = """
             SELECT (SELECT COALESCE(SUM(oi.subtotal), 0)
                     FROM orders ro
-                    JOIN order_items oi ON oi.order_id = ro.id AND oi.status = 'PAID'
+                    JOIN order_items oi ON oi.order_id = ro.id
                     WHERE ro.seller_id = :sellerId
-                      AND ro.created_at >= :from AND ro.created_at < :to) AS total_revenue,
+                      AND ro.created_at >= :from AND ro.created_at < :to
+                      AND ro.status IN (:soldStatuses)
+                      AND oi.status = :soldItemStatus
+                      AND oi.item_type <> :nonSaleItemType) AS total_revenue,
                    COUNT(*) AS total_orders,
-                   COUNT(*) FILTER (WHERE o.status IN ('PAID','SHIPPED','DELIVERED')) AS paid_orders,
+                   COUNT(*) FILTER (WHERE o.status IN (:soldStatuses)) AS paid_orders,
                    COUNT(*) FILTER (WHERE o.status = 'CANCELLED') AS cancelled_orders
             FROM orders o
             WHERE o.seller_id = :sellerId
@@ -43,7 +48,10 @@ interface SalesMetricsRepository extends JpaRepository<OrderSalesEntity, UUID> {
             """, nativeQuery = true)
     List<Object[]> findSalesSummary(@Param("sellerId") UUID sellerId,
                               @Param("from") OffsetDateTime from,
-                              @Param("to") OffsetDateTime to);
+                              @Param("to") OffsetDateTime to,
+                              @Param("soldStatuses") Collection<String> soldStatuses,
+                              @Param("soldItemStatus") String soldItemStatus,
+                              @Param("nonSaleItemType") String nonSaleItemType);
 
     @Query(value = """
             SELECT COUNT(*) FROM order_items oi
@@ -65,13 +73,17 @@ interface SalesMetricsRepository extends JpaRepository<OrderSalesEntity, UUID> {
                         @Param("from") OffsetDateTime from,
                         @Param("to") OffsetDateTime to);
 
+    /** Sales of {@link com.livecomerce.shared.SaleDefinition} bucketed by item payment time. */
     @Query(value = """
             SELECT date_trunc(:period, oi.paid_at) AS period_bucket,
                    COALESCE(SUM(oi.subtotal), 0) AS revenue,
                    COUNT(DISTINCT o.id) AS order_count
             FROM order_items oi
             JOIN orders o ON o.id = oi.order_id
-            WHERE o.seller_id = :sellerId AND oi.status = 'PAID'
+            WHERE o.seller_id = :sellerId
+              AND o.status IN (:soldStatuses)
+              AND oi.status = :soldItemStatus
+              AND oi.item_type <> :nonSaleItemType
               AND oi.paid_at >= :from AND oi.paid_at < :to
             GROUP BY period_bucket
             ORDER BY period_bucket
@@ -79,7 +91,10 @@ interface SalesMetricsRepository extends JpaRepository<OrderSalesEntity, UUID> {
     List<Object[]> findRevenueByPeriod(@Param("sellerId") UUID sellerId,
                                        @Param("period") String period,
                                        @Param("from") OffsetDateTime from,
-                                       @Param("to") OffsetDateTime to);
+                                       @Param("to") OffsetDateTime to,
+                                       @Param("soldStatuses") Collection<String> soldStatuses,
+                                       @Param("soldItemStatus") String soldItemStatus,
+                                       @Param("nonSaleItemType") String nonSaleItemType);
 
     @Query(value = """
             SELECT p.method, COUNT(*) AS cnt, COALESCE(SUM(p.amount), 0) AS total

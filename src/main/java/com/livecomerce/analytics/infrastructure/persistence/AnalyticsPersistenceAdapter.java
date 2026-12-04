@@ -29,6 +29,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.livecomerce.shared.SaleDefinition.NON_SALE_ITEM_TYPE;
+import static com.livecomerce.shared.SaleDefinition.SOLD_ITEM_STATUS;
+import static com.livecomerce.shared.SaleDefinition.SOLD_ORDER_STATUSES;
+
 @Component
 @RequiredArgsConstructor
 class AnalyticsPersistenceAdapter implements LoadSalesMetricsPort, LoadChannelMetricsPort,
@@ -45,7 +49,8 @@ class AnalyticsPersistenceAdapter implements LoadSalesMetricsPort, LoadChannelMe
     public SalesSummary loadSummary(UUID sellerId, OffsetDateTime from, OffsetDateTime to) {
         // An aggregate without GROUP BY always returns exactly one row. A bare Object[] return type
         // would make Spring Data wrap that row in another array.
-        Object[] row = salesMetricsRepository.findSalesSummary(sellerId, from, to).get(0);
+        Object[] row = salesMetricsRepository.findSalesSummary(sellerId, from, to,
+                SOLD_ORDER_STATUSES, SOLD_ITEM_STATUS, NON_SALE_ITEM_TYPE).get(0);
 
         var totalRevenue = toBigDecimal(row[0]);
         long totalOrders = toLong(row[1]);
@@ -77,7 +82,8 @@ class AnalyticsPersistenceAdapter implements LoadSalesMetricsPort, LoadChannelMe
         String periodStr = period.name().toLowerCase().replace("ly", "");
         if ("dai".equals(periodStr)) periodStr = "day";
 
-        List<Object[]> rows = salesMetricsRepository.findRevenueByPeriod(sellerId, periodStr, from, to);
+        List<Object[]> rows = salesMetricsRepository.findRevenueByPeriod(sellerId, periodStr, from, to,
+                SOLD_ORDER_STATUSES, SOLD_ITEM_STATUS, NON_SALE_ITEM_TYPE);
 
         return rows.stream()
                 .map(row -> new RevenueByPeriod(
@@ -111,7 +117,8 @@ class AnalyticsPersistenceAdapter implements LoadSalesMetricsPort, LoadChannelMe
 
     @Override
     public ChannelComparison loadChannelComparison(UUID sellerId, OffsetDateTime from, OffsetDateTime to) {
-        Object[] row = channelMetricsRepository.findChannelComparison(sellerId, from, to).get(0);
+        Object[] row = channelMetricsRepository.findChannelComparison(sellerId, from, to,
+                SOLD_ORDER_STATUSES, SOLD_ITEM_STATUS, NON_SALE_ITEM_TYPE).get(0);
 
         var storeRevenue = toBigDecimal(row[0]);
         long storeOrders = toLong(row[1]);
