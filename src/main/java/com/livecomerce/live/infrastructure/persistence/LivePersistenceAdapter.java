@@ -6,6 +6,7 @@ import com.livecomerce.live.domain.Live;
 import com.livecomerce.live.domain.LiveStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
@@ -51,6 +52,23 @@ class LivePersistenceAdapter implements SaveLivePort, LoadLivePort {
     @Override
     public List<Live> loadBySellerIdAndStatus(UUID sellerId, LiveStatus status) {
         return repository.findBySellerIdAndStatus(sellerId, status);
+    }
+
+    @Override
+    public Page<Live> loadBySellerId(UUID sellerId, Pageable pageable) {
+        return repository.findPageBySellerIdRecentFirst(sellerId, withoutSort(pageable));
+    }
+
+    @Override
+    public Page<Live> loadBySellerIdAndStatus(UUID sellerId, LiveStatus status, Pageable pageable) {
+        return status == LiveStatus.SCHEDULED
+                ? repository.findPageBySellerIdAndStatusSoonestFirst(sellerId, status, withoutSort(pageable))
+                : repository.findPageBySellerIdAndStatusRecentFirst(sellerId, status, withoutSort(pageable));
+    }
+
+    /** The seller pages have a fixed order (in the query): a client sort must not be appended to it. */
+    private static Pageable withoutSort(Pageable pageable) {
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
     }
 
     @Override

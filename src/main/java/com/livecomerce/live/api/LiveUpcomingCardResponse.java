@@ -11,6 +11,7 @@ public record LiveUpcomingCardResponse(
         UUID sellerId,
         String title,
         @Nullable String sellerName,
+        @Nullable String sellerAvatarUrl,
         @Nullable String thumbnailUrl,
         Instant scheduledAt,
         @Nullable UUID categoryId
@@ -21,6 +22,7 @@ public record LiveUpcomingCardResponse(
                 card.sellerId(),
                 card.title(),
                 card.sellerName(),
+                card.sellerAvatarUrl(),
                 card.thumbnailUrl(),
                 card.scheduledAt(),
                 card.categoryId()

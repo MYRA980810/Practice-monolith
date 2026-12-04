@@ -22,6 +22,28 @@ interface LiveJpaRepository extends JpaRepository<Live, UUID> {
 
     long countBySellerIdAndStatus(UUID sellerId, LiveStatus status);
 
+    /** The seller's lives, most recent activity first (end, else start, else schedule), then id desc. */
+    @Query(value = "SELECT l FROM Live l WHERE l.sellerId = :sellerId " +
+                   "ORDER BY COALESCE(l.endedAt, l.startedAt, l.scheduledAt) DESC NULLS LAST, l.id DESC",
+           countQuery = "SELECT COUNT(l) FROM Live l WHERE l.sellerId = :sellerId")
+    Page<Live> findPageBySellerIdRecentFirst(@Param("sellerId") UUID sellerId, Pageable pageable);
+
+    /** Same order as {@link #findPageBySellerIdRecentFirst}, restricted to one status. */
+    @Query(value = "SELECT l FROM Live l WHERE l.sellerId = :sellerId AND l.status = :status " +
+                   "ORDER BY COALESCE(l.endedAt, l.startedAt, l.scheduledAt) DESC NULLS LAST, l.id DESC",
+           countQuery = "SELECT COUNT(l) FROM Live l WHERE l.sellerId = :sellerId AND l.status = :status")
+    Page<Live> findPageBySellerIdAndStatusRecentFirst(@Param("sellerId") UUID sellerId,
+                                                      @Param("status") LiveStatus status,
+                                                      Pageable pageable);
+
+    /** The seller's lives in one status, soonest scheduled first (unscheduled last), then id desc. */
+    @Query(value = "SELECT l FROM Live l WHERE l.sellerId = :sellerId AND l.status = :status " +
+                   "ORDER BY l.scheduledAt ASC NULLS LAST, l.id DESC",
+           countQuery = "SELECT COUNT(l) FROM Live l WHERE l.sellerId = :sellerId AND l.status = :status")
+    Page<Live> findPageBySellerIdAndStatusSoonestFirst(@Param("sellerId") UUID sellerId,
+                                                       @Param("status") LiveStatus status,
+                                                       Pageable pageable);
+
     /** Rows of {@code [id, title]}. */
     @Query("SELECT l.id, l.title FROM Live l WHERE l.id IN :ids")
     List<Object[]> findTitlesByIdIn(@Param("ids") Collection<UUID> ids);
