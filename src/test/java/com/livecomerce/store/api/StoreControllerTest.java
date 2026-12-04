@@ -33,6 +33,8 @@ import org.springframework.boot.autoconfigure.security.servlet.SecurityFilterAut
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -238,6 +240,29 @@ class StoreControllerTest {
         mvc.perform(get("/api/stores/mi-tienda"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Mi Tienda"));
+    }
+
+    @Test
+    void getBySlug_exposesTheStoreOwnersUserIdAsOwnerId() throws Exception {
+        when(getStoreUseCase.getBySlug("mi-tienda")).thenReturn(buildStore());
+
+        mvc.perform(get("/api/stores/mi-tienda"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ownerId").value(USER_ID.toString()));
+    }
+
+    @Test
+    void listStores_eachCardExposesItsOwnerId() throws Exception {
+        var otherOwner = UUID.randomUUID();
+        var first = buildStore();
+        var second = Store.create(otherOwner, "Otra", "otra", null, null);
+        when(listStoresUseCase.listActive(any()))
+                .thenReturn(new PageImpl<>(List.of(first, second), PageRequest.of(0, 20), 2));
+
+        mvc.perform(get("/api/stores"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].ownerId").value(USER_ID.toString()))
+                .andExpect(jsonPath("$.content[1].ownerId").value(otherOwner.toString()));
     }
 
     @Test

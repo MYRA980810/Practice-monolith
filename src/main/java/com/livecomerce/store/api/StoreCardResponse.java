@@ -9,6 +9,7 @@ import java.util.UUID;
  * A store card (listing) and the public store page ({@code GET /api/stores/{slug}}).
  * {@code openForSales} is false while the store is temporarily closed (the store page answers 404
  * for suspended and deactivated stores); {@code temporarilyClosed} tells the temporary closure apart.
+ * {@code ownerId} is the user id of the seller who owns the store.
  */
 public record StoreCardResponse(
         UUID id,
@@ -23,7 +24,8 @@ public record StoreCardResponse(
         boolean liveNow,
         StoreCategoryResponse category,
         boolean openForSales,
-        boolean temporarilyClosed
+        boolean temporarilyClosed,
+        UUID ownerId
 ) {
     public static StoreCardResponse from(Store store, StoreRatingSummary rating, Integer rankingPosition,
                                          Long followerCount, boolean liveNow, StoreCategoryResponse category) {
@@ -40,7 +42,8 @@ public record StoreCardResponse(
                 liveNow,
                 category,
                 store.isOpenForSales(),
-                store.isTemporarilyClosed()
+                store.isTemporarilyClosed(),
+                store.getUserId()
         );
     }
 }
