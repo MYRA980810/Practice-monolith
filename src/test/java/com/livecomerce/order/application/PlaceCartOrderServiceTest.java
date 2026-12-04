@@ -6,7 +6,7 @@ import com.livecomerce.order.application.port.in.PlaceCartOrderUseCase.PlaceCart
 import com.livecomerce.order.application.port.in.PlaceCartOrderUseCase.PlaceCartOrderCommand.Line;
 import com.livecomerce.order.application.port.out.SaveOrderPort;
 import com.livecomerce.order.domain.BuyerServiceFeeFixtures;
-import com.livecomerce.order.domain.BuyerServiceFeePolicy;
+import com.livecomerce.order.application.port.out.LoadBuyerServiceFeePolicyPort;
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderItemType;
 import com.livecomerce.order.domain.SalesChannel;
@@ -16,7 +16,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -27,6 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -46,7 +46,7 @@ class PlaceCartOrderServiceTest {
     @Mock SaveOrderPort saveOrderPort;
     @Mock StockReservationPort stockReservationPort;
     @Mock LoadStoreSellerPort loadStoreSellerPort;
-    @Spy BuyerServiceFeePolicy buyerServiceFeePolicy = BuyerServiceFeeFixtures.approved();
+    @Mock LoadBuyerServiceFeePolicyPort loadBuyerServiceFeePolicyPort;
 
     @InjectMocks PlaceCartOrderService service;
 
@@ -62,6 +62,8 @@ class PlaceCartOrderServiceTest {
     @SuppressWarnings("null")
     void setTtl() {
         ReflectionTestUtils.setField(service, "ttlMinutes", 10);
+        lenient().when(loadBuyerServiceFeePolicyPort.loadBuyerServiceFeePolicy())
+                .thenReturn(BuyerServiceFeeFixtures.approved());
     }
 
     private void storeOwnedBySeller() {
