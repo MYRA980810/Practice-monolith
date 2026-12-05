@@ -1,0 +1,73 @@
+package com.livecomerce.seller.infrastructure.persistence;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+/**
+ * Every writer is an {@code INSERT ... ON CONFLICT (seller_id) DO UPDATE} that sets only its
+ * owner's columns, so identity, live and rating syncs never overwrite each other and a first
+ * write for an unseen seller creates the row.
+ */
+interface SellerDirectoryJpaRepository extends JpaRepository<SellerDirectoryRow, UUID> {
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO seller_directory (seller_id, display_name, avatar_url, search_text, eligible,
+                                          seller_created_at, updated_at)
+            VALUES (:sellerId, :displayName, :avatarUrl, :searchText, :eligible, :createdAt, now())
+            ON CONFLICT (seller_id) DO UPDATE SET
+                display_name      = EXCLUDED.display_name,
+                avatar_url        = EXCLUDED.avatar_url,
+                search_text       = EXCLUDED.search_text,
+                eligible          = EXCLUDED.eligible,
+                seller_created_at = EXCLUDED.seller_created_at,
+                updated_at        = now()
+            """, nativeQuery = true)
+    void upsertIdentity(@Param("sellerId") UUID sellerId, @Param("displayName") String displayName,
+                        @Param("avatarUrl") String avatarUrl, @Param("searchText") String searchText,
+                        @Param("eligible") boolean eligible, @Param("createdAt") OffsetDateTime createdAt);
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO seller_directory (seller_id, live_id, updated_at)
+            VALUES (:sellerId, :liveId, now())
+            ON CONFLICT (seller_id) DO UPDATE SET
+                live_id    = EXCLUDED.live_id,
+                updated_at = now()
+            """, nativeQuery = true)
+    void upsertLive(@Param("sellerId") UUID sellerId, @Param("liveId") UUID liveId);
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO seller_directory (seller_id, average_rating, review_count, updated_at)
+            VALUES (:sellerId, :average, :count, now())
+            ON CONFLICT (seller_id) DO UPDATE SET
+                average_rating = EXCLUDED.average_rating,
+                review_count   = EXCLUDED.review_count,
+                updated_at     = now()
+            """, nativeQuery = true)
+    void upsertRating(@Param("sellerId") UUID sellerId, @Param("average") BigDecimal average,
+                      @Param("count") long count);
+
+    /**
+     * The order matches idx_seller_directory_listing. {@code pattern} is a LIKE pattern whose
+     * wildcards in the user's term were already escaped with a backslash.
+     */
+    @Query(value = """
+            SELECT * FROM seller_directory
+            WHERE eligible AND search_text LIKE :pattern ESCAPE '\\'
+            ORDER BY (live_id IS NOT NULL) DESC, average_rating DESC NULLS LAST, review_count DESC,
+                     seller_created_at DESC, seller_id DESC
+            """,
+            countQuery = "SELECT COUNT(*) FROM seller_directory WHERE eligible AND search_text LIKE :pattern ESCAPE '\\'",
+            nativeQuery = true)
+    Page<SellerDirectoryRow> searchEligible(@Param("pattern") String pattern, Pageable pageable);
+}
