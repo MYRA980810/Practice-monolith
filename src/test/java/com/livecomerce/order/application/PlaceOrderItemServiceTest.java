@@ -9,7 +9,7 @@ import com.livecomerce.order.application.port.out.LoadStoreIdPort;
 import com.livecomerce.order.application.port.out.SaveOrderPort;
 import com.livecomerce.order.StockReservationPort;
 import com.livecomerce.order.domain.BuyerServiceFeeFixtures;
-import com.livecomerce.order.domain.BuyerServiceFeePolicy;
+import com.livecomerce.order.application.port.out.LoadBuyerServiceFeePolicyPort;
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderItemStatus;
 import com.livecomerce.order.domain.OrderItemType;
@@ -20,7 +20,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -42,7 +41,7 @@ class PlaceOrderItemServiceTest {
     @Mock LoadStoreSellerPort loadStoreSellerPort;
     @Mock LoadStoreIdPort loadStoreIdPort;
     @Mock LoadOrderableProductPort loadOrderableProductPort;
-    @Spy BuyerServiceFeePolicy buyerServiceFeePolicy = BuyerServiceFeeFixtures.approved();
+    @Mock LoadBuyerServiceFeePolicyPort loadBuyerServiceFeePolicyPort;
 
     @InjectMocks PlaceOrderItemService service;
 
@@ -74,6 +73,8 @@ class PlaceOrderItemServiceTest {
     @SuppressWarnings("null")
     void setTtl() {
         ReflectionTestUtils.setField(service, "ttlMinutes", 10);
+        lenient().when(loadBuyerServiceFeePolicyPort.loadBuyerServiceFeePolicy())
+                .thenReturn(BuyerServiceFeeFixtures.approved());
     }
 
     private Order existingLiveOrder() {

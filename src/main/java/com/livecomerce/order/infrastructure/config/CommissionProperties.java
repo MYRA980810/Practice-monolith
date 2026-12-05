@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * Commission curves per channel ({@code commission.live.tiers}, {@code commission.store.tiers}).
  * Each tier is {@code min-monthly-gmv} (MXN, inclusive) and {@code rate} (fraction). Validation is
- * done by {@link com.livecomerce.order.domain.CommissionSchedule} when the bean is built.
+ * done by {@link com.livecomerce.order.domain.CommissionSchedule} when {@link CommissionScheduleAdapter} is built.
  */
 @ConfigurationProperties(prefix = "commission")
 public record CommissionProperties(Channel live, Channel store) {

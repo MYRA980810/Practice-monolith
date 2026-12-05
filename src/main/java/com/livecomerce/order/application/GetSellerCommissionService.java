@@ -1,6 +1,7 @@
 package com.livecomerce.order.application;
 
 import com.livecomerce.order.application.port.in.GetSellerCommissionUseCase;
+import com.livecomerce.order.application.port.out.LoadCommissionSchedulePort;
 import com.livecomerce.order.application.port.out.LoadSellerGmvPort;
 import com.livecomerce.order.domain.CommissionSchedule;
 import com.livecomerce.order.domain.SalesChannel;
@@ -19,7 +20,7 @@ public class GetSellerCommissionService implements GetSellerCommissionUseCase {
     private static final String CURRENCY = "MXN";
 
     private final LoadSellerGmvPort loadSellerGmvPort;
-    private final CommissionSchedule commissionSchedule;
+    private final LoadCommissionSchedulePort loadCommissionSchedulePort;
 
     @Override
     public SellerCommission getCommission(UUID sellerId) {
@@ -33,12 +34,13 @@ public class GetSellerCommissionService implements GetSellerCommissionUseCase {
 
     private ChannelCommission channelCommission(UUID sellerId, SalesChannel channel, OffsetDateTime since) {
         // Nothing is excluded: this is the history the seller's next sale would be priced on.
-        var gmv     = loadSellerGmvPort.sumPaidGmv(sellerId, channel, since, null);
-        var monthly = CommissionSchedule.monthlyAverage(gmv);
-        var next    = commissionSchedule.nextTier(channel, monthly);
+        var gmv      = loadSellerGmvPort.sumPaidGmv(sellerId, channel, since, null);
+        var monthly  = CommissionSchedule.monthlyAverage(gmv);
+        var schedule = loadCommissionSchedulePort.loadCommissionSchedule();
+        var next     = schedule.nextTier(channel, monthly);
         return new ChannelCommission(
                 channel,
-                commissionSchedule.rateFor(channel, monthly),
+                schedule.rateFor(channel, monthly),
                 gmv,
                 monthly,
                 next != null ? next.minMonthlyGmv() : null,

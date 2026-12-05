@@ -1,15 +1,15 @@
 package com.livecomerce.order.application;
 
+import com.livecomerce.order.application.port.out.LoadCommissionSchedulePort;
 import com.livecomerce.order.application.port.out.LoadSellerGmvPort;
-import com.livecomerce.order.domain.CommissionSchedule;
 import com.livecomerce.order.domain.CommissionScheduleFixtures;
 import com.livecomerce.order.domain.SalesChannel;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -27,9 +27,14 @@ import static org.mockito.Mockito.when;
 class GetSellerCommissionServiceTest {
 
     @Mock LoadSellerGmvPort loadSellerGmvPort;
-    @Spy CommissionSchedule commissionSchedule = CommissionScheduleFixtures.approved();
+    @Mock LoadCommissionSchedulePort loadCommissionSchedulePort;
 
     @InjectMocks GetSellerCommissionService service;
+
+    @BeforeEach
+    void approvedSchedule() {
+        when(loadCommissionSchedulePort.loadCommissionSchedule()).thenReturn(CommissionScheduleFixtures.approved());
+    }
 
     private static final UUID SELLER_ID = UUID.randomUUID();
 

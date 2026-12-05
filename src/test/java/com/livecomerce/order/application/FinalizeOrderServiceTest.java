@@ -2,10 +2,10 @@ package com.livecomerce.order.application;
 
 import com.livecomerce.order.domain.BuyerServiceFeeFixtures;
 import com.livecomerce.order.application.port.in.FinalizeOrderUseCase.FinalizeOrderCommand;
+import com.livecomerce.order.application.port.out.LoadCommissionSchedulePort;
 import com.livecomerce.order.application.port.out.LoadOrderPort;
 import com.livecomerce.order.application.port.out.LoadSellerGmvPort;
 import com.livecomerce.order.application.port.out.SaveOrderPort;
-import com.livecomerce.order.domain.CommissionSchedule;
 import com.livecomerce.order.domain.CommissionScheduleFixtures;
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderFinalizedEvent;
@@ -18,7 +18,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -39,12 +38,14 @@ class FinalizeOrderServiceTest {
     @Mock SaveOrderPort saveOrderPort;
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock LoadSellerGmvPort loadSellerGmvPort;
-    @Spy CommissionSchedule commissionSchedule = CommissionScheduleFixtures.approved();
+    @Mock LoadCommissionSchedulePort loadCommissionSchedulePort;
 
     @InjectMocks FinalizeOrderService service;
 
     @BeforeEach
     void noPriorSales() {
+        lenient().when(loadCommissionSchedulePort.loadCommissionSchedule())
+                .thenReturn(CommissionScheduleFixtures.approved());
         lenient().when(loadSellerGmvPort.sumPaidGmv(any(), any(), any(), any())).thenReturn(BigDecimal.ZERO);
     }
 

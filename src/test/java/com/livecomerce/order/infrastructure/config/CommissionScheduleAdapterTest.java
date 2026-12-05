@@ -1,6 +1,6 @@
 package com.livecomerce.order.infrastructure.config;
 
-import com.livecomerce.order.domain.CommissionSchedule;
+import com.livecomerce.order.application.port.out.LoadCommissionSchedulePort;
 import com.livecomerce.order.domain.CommissionScheduleFixtures;
 import com.livecomerce.order.domain.SalesChannel;
 import org.junit.jupiter.api.Test;
@@ -12,17 +12,17 @@ import java.math.BigDecimal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The commission tiers are configuration; a bad curve must stop the application at startup. */
-class CommissionConfigTest {
+class CommissionScheduleAdapterTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withUserConfiguration(CommissionConfig.class);
+            .withUserConfiguration(CommissionScheduleAdapter.class);
 
     @Test
     void applicationYmlDefaults_areTheApprovedCurves() {
         runner.withInitializer(new ConfigDataApplicationContextInitializer())
                 .run(context -> {
                     assertThat(context).hasNotFailed();
-                    var schedule = context.getBean(CommissionSchedule.class);
+                    var schedule = context.getBean(LoadCommissionSchedulePort.class).loadCommissionSchedule();
                     var approved = CommissionScheduleFixtures.approved();
                     for (var channel : SalesChannel.values()) {
                         assertThat(schedule.tiers(channel)).isEqualTo(approved.tiers(channel));
@@ -41,7 +41,7 @@ class CommissionConfigTest {
                         "commission.store.tiers[0].rate=0.07")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
-                    var schedule = context.getBean(CommissionSchedule.class);
+                    var schedule = context.getBean(LoadCommissionSchedulePort.class).loadCommissionSchedule();
                     assertThat(schedule.rateFor(SalesChannel.LIVE, new BigDecimal("1000")))
                             .isEqualByComparingTo("0.02");
                 });

@@ -3,6 +3,7 @@ package com.livecomerce.order.application;
 import com.livecomerce.order.LoadStoreSellerPort;
 import com.livecomerce.order.StockReservationPort;
 import com.livecomerce.order.application.port.in.PlaceCartOrderUseCase;
+import com.livecomerce.order.application.port.out.LoadBuyerServiceFeePolicyPort;
 import com.livecomerce.order.application.port.out.SaveOrderPort;
 import com.livecomerce.order.domain.BuyerServiceFeePolicy;
 import com.livecomerce.order.domain.Order;
@@ -30,7 +31,7 @@ public class PlaceCartOrderService implements PlaceCartOrderUseCase {
     private final SaveOrderPort saveOrderPort;
     private final StockReservationPort stockReservationPort;
     private final LoadStoreSellerPort loadStoreSellerPort;
-    private final BuyerServiceFeePolicy buyerServiceFeePolicy;
+    private final LoadBuyerServiceFeePolicyPort loadBuyerServiceFeePolicyPort;
 
     @Value("${order.reservation.ttl-minutes:10}")
     private int ttlMinutes;
@@ -40,7 +41,7 @@ public class PlaceCartOrderService implements PlaceCartOrderUseCase {
         var sellerId = loadStoreSellerPort.findSellerIdOfOpenStore(command.storeId())
                 .orElseThrow(() -> new StoreNotOpenException(command.storeId()));
         var order = Order.openForStore(command.buyerId(), sellerId, command.storeId(), command.currency(),
-                buyerServiceFeePolicy);
+                loadBuyerServiceFeePolicyPort.loadBuyerServiceFeePolicy());
 
         for (var line : command.lines()) {
             if (line.variantId() != null) {

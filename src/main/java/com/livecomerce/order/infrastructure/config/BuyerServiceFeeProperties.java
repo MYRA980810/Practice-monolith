@@ -7,8 +7,8 @@ import java.math.BigDecimal;
 /**
  * Buyer service fee per STORE order ({@code order.service-fee.store}, MXN). Defaults to 2.00 when
  * unset. Validated ({@code >= 0}, at most 2 decimals) by
- * {@link com.livecomerce.order.domain.BuyerServiceFeePolicy} when the bean is built, so an invalid
- * amount fails startup.
+ * {@link com.livecomerce.order.domain.BuyerServiceFeePolicy} when {@link BuyerServiceFeePolicyAdapter}
+ * is built, so an invalid amount fails startup.
  */
 @ConfigurationProperties(prefix = "order.service-fee")
 public record BuyerServiceFeeProperties(BigDecimal store) {

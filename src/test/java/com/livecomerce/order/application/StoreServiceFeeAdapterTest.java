@@ -11,7 +11,7 @@ class StoreServiceFeeAdapterTest {
 
     @Test
     void disclosesTheFeeThatStoreOrdersAreOpenedWith() {
-        var adapter = new StoreServiceFeeAdapter(new BuyerServiceFeePolicy(new BigDecimal("3.5")));
+        var adapter = new StoreServiceFeeAdapter(() -> new BuyerServiceFeePolicy(new BigDecimal("3.5")));
 
         assertThat(adapter.storeOrderServiceFee()).isEqualTo(new BigDecimal("3.50"));
     }

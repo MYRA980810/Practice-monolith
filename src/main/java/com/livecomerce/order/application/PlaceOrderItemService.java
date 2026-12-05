@@ -4,11 +4,11 @@ import com.livecomerce.order.LoadOrderableProductPort;
 import com.livecomerce.order.LoadOrderableProductPort.OrderableProduct;
 import com.livecomerce.order.LoadStoreSellerPort;
 import com.livecomerce.order.application.port.in.PlaceOrderItemUseCase;
+import com.livecomerce.order.application.port.out.LoadBuyerServiceFeePolicyPort;
 import com.livecomerce.order.application.port.out.LoadOrderPort;
 import com.livecomerce.order.application.port.out.LoadStoreIdPort;
 import com.livecomerce.order.application.port.out.SaveOrderPort;
 import com.livecomerce.order.StockReservationPort;
-import com.livecomerce.order.domain.BuyerServiceFeePolicy;
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.SalesChannel;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +34,7 @@ public class PlaceOrderItemService implements PlaceOrderItemUseCase {
     private final LoadStoreSellerPort loadStoreSellerPort;
     private final LoadStoreIdPort loadStoreIdPort;
     private final LoadOrderableProductPort loadOrderableProductPort;
-    private final BuyerServiceFeePolicy buyerServiceFeePolicy;
+    private final LoadBuyerServiceFeePolicyPort loadBuyerServiceFeePolicyPort;
 
     @Value("${order.reservation.ttl-minutes:10}")
     private int ttlMinutes;
@@ -74,7 +74,7 @@ public class PlaceOrderItemService implements PlaceOrderItemUseCase {
                 .orElseThrow(() -> reject(command, "STORE_NOT_OPEN", new StoreNotOpenException(product.storeId())));
 
         var order = Order.openForStore(command.buyerId(), sellerId, product.storeId(), product.currency(),
-                buyerServiceFeePolicy);
+                loadBuyerServiceFeePolicyPort.loadBuyerServiceFeePolicy());
         reserveAndAdd(order, command, product.name(), product.unitPrice(), product.currency());
         return saveOrderPort.save(order);
     }

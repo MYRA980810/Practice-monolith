@@ -1,6 +1,7 @@
 package com.livecomerce.order.application;
 
 import com.livecomerce.order.application.port.in.FinalizeOrderUseCase;
+import com.livecomerce.order.application.port.out.LoadCommissionSchedulePort;
 import com.livecomerce.order.application.port.out.LoadOrderPort;
 import com.livecomerce.order.application.port.out.LoadSellerGmvPort;
 import com.livecomerce.order.application.port.out.SaveOrderPort;
@@ -31,7 +32,7 @@ public class FinalizeOrderService implements FinalizeOrderUseCase {
     private final SaveOrderPort saveOrderPort;
     private final ApplicationEventPublisher eventPublisher;
     private final LoadSellerGmvPort loadSellerGmvPort;
-    private final CommissionSchedule commissionSchedule;
+    private final LoadCommissionSchedulePort loadCommissionSchedulePort;
 
     @Override
     public Order finalizeOrder(FinalizeOrderCommand command) {
@@ -69,7 +70,7 @@ public class FinalizeOrderService implements FinalizeOrderUseCase {
     private void freezeCommission(Order order) {
         var since = OffsetDateTime.now().minusDays(CommissionSchedule.GMV_WINDOW_DAYS);
         var gmv = loadSellerGmvPort.sumPaidGmv(order.getSellerId(), order.getSalesChannel(), since, order.getId());
-        var rate = commissionSchedule.rateFor(order.getSalesChannel(), CommissionSchedule.monthlyAverage(gmv));
+        var rate = loadCommissionSchedulePort.loadCommissionSchedule().rateFor(order.getSalesChannel(), CommissionSchedule.monthlyAverage(gmv));
         order.freezeCommission(rate);
     }
 }

@@ -1,6 +1,6 @@
 package com.livecomerce.order.infrastructure.config;
 
-import com.livecomerce.order.domain.BuyerServiceFeePolicy;
+import com.livecomerce.order.application.port.out.LoadBuyerServiceFeePolicyPort;
 import com.livecomerce.order.domain.SalesChannel;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
@@ -9,17 +9,17 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The buyer service fee is configuration; an invalid amount must stop the application at startup. */
-class BuyerServiceFeeConfigTest {
+class BuyerServiceFeePolicyAdapterTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withUserConfiguration(BuyerServiceFeeConfig.class);
+            .withUserConfiguration(BuyerServiceFeePolicyAdapter.class);
 
     @Test
     void applicationYmlDefault_isTwoPesosPerStoreOrder() {
         runner.withInitializer(new ConfigDataApplicationContextInitializer())
                 .run(context -> {
                     assertThat(context).hasNotFailed();
-                    var policy = context.getBean(BuyerServiceFeePolicy.class);
+                    var policy = context.getBean(LoadBuyerServiceFeePolicyPort.class).loadBuyerServiceFeePolicy();
                     assertThat(policy.feeFor(SalesChannel.STORE)).isEqualByComparingTo("2.00");
                     assertThat(policy.feeFor(SalesChannel.LIVE)).isEqualByComparingTo("0.00");
                 });
@@ -29,7 +29,7 @@ class BuyerServiceFeeConfigTest {
     void withoutConfiguration_defaultsToTwoPesos() {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context.getBean(BuyerServiceFeePolicy.class).feeFor(SalesChannel.STORE))
+            assertThat(context.getBean(LoadBuyerServiceFeePolicyPort.class).loadBuyerServiceFeePolicy().feeFor(SalesChannel.STORE))
                     .isEqualByComparingTo("2.00");
         });
     }
@@ -39,7 +39,7 @@ class BuyerServiceFeeConfigTest {
         runner.withPropertyValues("order.service-fee.store=3.50")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
-                    assertThat(context.getBean(BuyerServiceFeePolicy.class).feeFor(SalesChannel.STORE))
+                    assertThat(context.getBean(LoadBuyerServiceFeePolicyPort.class).loadBuyerServiceFeePolicy().feeFor(SalesChannel.STORE))
                             .isEqualByComparingTo("3.50");
                 });
     }
