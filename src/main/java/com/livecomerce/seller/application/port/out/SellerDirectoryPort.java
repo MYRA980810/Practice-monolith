@@ -13,6 +13,15 @@ public interface SellerDirectoryPort {
     record Identity(UUID sellerId, String displayName, String avatarUrl, String searchText,
                     boolean eligible, OffsetDateTime createdAt) {}
 
+    /** Independent per-seller locks: live and rating syncs write different columns. */
+    enum SyncScope { LIVE, RATING }
+
+    /**
+     * Blocks until the current transaction holds the seller's lock for {@code scope}; it is released
+     * when that transaction ends. Must run inside a transaction.
+     */
+    void lockForSync(UUID sellerId, SyncScope scope);
+
     /** Partial upsert: touches only the identity columns of the row. */
     void upsertIdentity(Identity identity);
 

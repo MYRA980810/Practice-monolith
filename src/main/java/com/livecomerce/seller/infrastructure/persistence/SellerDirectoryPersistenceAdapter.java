@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -16,7 +17,17 @@ import java.util.UUID;
 @RequiredArgsConstructor
 class SellerDirectoryPersistenceAdapter implements SellerDirectoryPort {
 
+    /** First key of the two-int advisory lock, one per scope; no other code takes advisory locks. */
+    private static final int LIVE_LOCK_SPACE   = 70_001;
+    private static final int RATING_LOCK_SPACE = 70_002;
+
     private final SellerDirectoryJpaRepository repository;
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockForSync(UUID sellerId, SyncScope scope) {
+        repository.lockForSync(scope == SyncScope.LIVE ? LIVE_LOCK_SPACE : RATING_LOCK_SPACE, sellerId);
+    }
 
     @Override
     @Transactional
