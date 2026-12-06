@@ -1,8 +1,10 @@
 package com.livecomerce.seller.application;
 
+import com.livecomerce.seller.LoadSellerActiveLivePort;
 import com.livecomerce.seller.SellerDirectoryApi.IdentitySnapshot;
 import com.livecomerce.seller.application.port.out.SellerDirectoryPort;
 import com.livecomerce.seller.application.port.out.SellerDirectoryPort.Identity;
+import com.livecomerce.seller.application.port.out.SellerDirectoryPort.SyncScope;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -11,14 +13,18 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class SellerDirectoryServiceTest {
 
     @Mock SellerDirectoryPort port;
+    @Mock LoadSellerActiveLivePort activeLivePort;
     @InjectMocks SellerDirectoryService service;
 
     private final UUID sellerId = UUID.randomUUID();
@@ -42,13 +48,24 @@ class SellerDirectoryServiceTest {
     }
 
     @Test
-    void syncLive_passesTheActiveLiveOrNull() {
+    void syncLive_readsTheActiveLiveUnderTheSellersLock_thenStoresIt() {
         var liveId = UUID.randomUUID();
+        when(activeLivePort.loadActiveLiveId(sellerId)).thenReturn(Optional.of(liveId));
 
-        service.syncLive(sellerId, liveId);
-        service.syncLive(sellerId, null);
+        service.syncLive(sellerId);
 
-        verify(port).upsertLive(sellerId, liveId);
+        var order = inOrder(port, activeLivePort);
+        order.verify(port).lockForSync(sellerId, SyncScope.LIVE);
+        order.verify(activeLivePort).loadActiveLiveId(sellerId);
+        order.verify(port).upsertLive(sellerId, liveId);
+    }
+
+    @Test
+    void syncLive_withoutAnActiveLive_clearsIt() {
+        when(activeLivePort.loadActiveLiveId(sellerId)).thenReturn(Optional.empty());
+
+        service.syncLive(sellerId);
+
         verify(port).upsertLive(sellerId, null);
     }
 

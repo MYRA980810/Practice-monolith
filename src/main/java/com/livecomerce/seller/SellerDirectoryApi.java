@@ -7,9 +7,9 @@ import java.util.UUID;
 /**
  * Provided by {@code seller} (not implemented elsewhere): feeds the seller directory read-model.
  * Each owning module ({@code auth}: identity, {@code live}: active live, {@code review}: rating)
- * re-reads its own current data and pushes an absolute snapshot, so calls are idempotent and
- * tolerate duplicates and reordering. Each method writes only its owner's columns. JDK types only,
- * so callers add no new module dependency.
+ * calls it from its own event listeners. Every write is an absolute snapshot of the owner's current
+ * data, so calls are idempotent and tolerate duplicates and reordering. Each method writes only its
+ * owner's columns. JDK types only, so callers add no new module dependency.
  */
 public interface SellerDirectoryApi {
 
@@ -25,8 +25,13 @@ public interface SellerDirectoryApi {
 
     void syncIdentity(IdentitySnapshot snapshot);
 
-    /** @param activeLiveId the seller's LIVE/RECONNECTING live, or null when none */
-    void syncLive(UUID sellerId, UUID activeLiveId);
+    /**
+     * Re-reads the seller's active live through {@link LoadSellerActiveLivePort} and stores it. The
+     * read and the write run in one transaction under a per-seller advisory lock, so a sync that
+     * read older data can never commit after one that read newer data. Requires READ COMMITTED
+     * (the PostgreSQL default): the read must see whatever the previous lock holder committed.
+     */
+    void syncLive(UUID sellerId);
 
     /** @param averageOrNull null when the seller has no reviews */
     void syncRating(UUID sellerId, BigDecimal averageOrNull, long count);
