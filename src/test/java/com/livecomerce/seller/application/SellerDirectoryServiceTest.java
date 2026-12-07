@@ -1,6 +1,8 @@
 package com.livecomerce.seller.application;
 
 import com.livecomerce.seller.LoadSellerActiveLivePort;
+import com.livecomerce.seller.LoadSellerRatingPort;
+import com.livecomerce.seller.LoadSellerRatingPort.SellerRating;
 import com.livecomerce.seller.SellerDirectoryApi.IdentitySnapshot;
 import com.livecomerce.seller.application.port.out.SellerDirectoryPort;
 import com.livecomerce.seller.application.port.out.SellerDirectoryPort.Identity;
@@ -25,6 +27,7 @@ class SellerDirectoryServiceTest {
 
     @Mock SellerDirectoryPort port;
     @Mock LoadSellerActiveLivePort activeLivePort;
+    @Mock LoadSellerRatingPort ratingPort;
     @InjectMocks SellerDirectoryService service;
 
     private final UUID sellerId = UUID.randomUUID();
@@ -70,15 +73,22 @@ class SellerDirectoryServiceTest {
     }
 
     @Test
-    void syncRating_passesTheAggregate() {
-        service.syncRating(sellerId, new BigDecimal("4.5"), 12);
+    void syncRating_readsTheAggregateUnderTheSellersLock_thenStoresIt() {
+        when(ratingPort.loadRating(sellerId)).thenReturn(Optional.of(new SellerRating(4.25, 12)));
 
-        verify(port).upsertRating(sellerId, new BigDecimal("4.5"), 12);
+        service.syncRating(sellerId);
+
+        var order = inOrder(port, ratingPort);
+        order.verify(port).lockForSync(sellerId, SyncScope.RATING);
+        order.verify(ratingPort).loadRating(sellerId);
+        order.verify(port).upsertRating(sellerId, new BigDecimal("4.25"), 12);
     }
 
     @Test
-    void syncRating_withoutReviews_storesNoAverage() {
-        service.syncRating(sellerId, new BigDecimal("3.0"), 0);
+    void syncRating_withoutReviews_storesNoAverageAndZeroCount() {
+        when(ratingPort.loadRating(sellerId)).thenReturn(Optional.empty());
+
+        service.syncRating(sellerId);
 
         verify(port).upsertRating(sellerId, null, 0);
     }

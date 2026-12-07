@@ -1,6 +1,8 @@
 package com.livecomerce.seller.application;
 
 import com.livecomerce.seller.LoadSellerActiveLivePort;
+import com.livecomerce.seller.LoadSellerRatingPort;
+import com.livecomerce.seller.LoadSellerRatingPort.SellerRating;
 import com.livecomerce.seller.SellerDirectoryApi;
 import com.livecomerce.seller.application.port.out.SellerDirectoryPort;
 import com.livecomerce.seller.application.port.out.SellerDirectoryPort.Identity;
@@ -25,6 +27,7 @@ public class SellerDirectoryService implements SellerDirectoryApi {
 
     private final SellerDirectoryPort port;
     private final LoadSellerActiveLivePort activeLivePort;
+    private final LoadSellerRatingPort ratingPort;
 
     @Override
     public void syncIdentity(IdentitySnapshot s) {
@@ -40,7 +43,12 @@ public class SellerDirectoryService implements SellerDirectoryApi {
     }
 
     @Override
-    public void syncRating(UUID sellerId, BigDecimal averageOrNull, long count) {
-        port.upsertRating(sellerId, count > 0 ? averageOrNull : null, count);
+    @Transactional
+    public void syncRating(UUID sellerId) {
+        port.lockForSync(sellerId, SyncScope.RATING);
+        var rating = ratingPort.loadRating(sellerId);
+        port.upsertRating(sellerId,
+                rating.map(r -> BigDecimal.valueOf(r.averageRating())).orElse(null),
+                rating.map(SellerRating::reviewCount).orElse(0L));
     }
 }

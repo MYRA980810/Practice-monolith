@@ -1,6 +1,8 @@
 package com.livecomerce.seller.infrastructure.persistence;
 
 import com.livecomerce.seller.LoadSellerActiveLivePort;
+import com.livecomerce.seller.LoadSellerRatingPort;
+import com.livecomerce.seller.LoadSellerRatingPort.SellerRating;
 import com.livecomerce.seller.application.SellerDirectoryService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +16,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -44,6 +48,25 @@ class SellerDirectorySyncSerializationTest {
         @Bean ScriptedActiveLive scriptedActiveLive() {
             return new ScriptedActiveLive();
         }
+
+        @Bean ScriptedRating scriptedRating() {
+            return new ScriptedRating();
+        }
+    }
+
+    /** The review module's aggregate, replaced per test. */
+    static class ScriptedRating implements LoadSellerRatingPort {
+        volatile Function<UUID, Optional<SellerRating>> reader = sellerId -> Optional.empty();
+
+        @Override
+        public Optional<SellerRating> loadRating(UUID sellerId) {
+            return reader.apply(sellerId);
+        }
+
+        @Override
+        public Map<Integer, Long> loadStarBreakdown(UUID sellerId) {
+            return Map.of();
+        }
     }
 
     /** The owner's source of truth, replaced per test. */
@@ -58,6 +81,7 @@ class SellerDirectorySyncSerializationTest {
 
     @Autowired SellerDirectoryService service;
     @Autowired ScriptedActiveLive     activeLive;
+    @Autowired ScriptedRating         rating;
     @Autowired JdbcTemplate           jdbc;
 
     private UUID seller;
@@ -104,6 +128,43 @@ class SellerDirectorySyncSerializationTest {
         assertThat(reads.get()).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT live_id FROM seller_directory WHERE seller_id = ?",
                 UUID.class, seller)).isEqualTo(newLive);
+    }
+
+    @Test
+    void syncRating_aStaleReadCannotOverwriteANewerOne() throws Exception {
+        seller = seedSeller();
+        var source = new AtomicReference<SellerRating>(null);   // no reviews yet
+        var reads = new AtomicInteger();
+        var firstRead = new CountDownLatch(1);
+        var releaseFirst = new CountDownLatch(1);
+        rating.reader = sellerId -> {
+            var value = Optional.ofNullable(source.get());
+            if (reads.incrementAndGet() == 1) {
+                firstRead.countDown();
+                await(releaseFirst);                             // stale sync stalls before writing
+            }
+            return value;
+        };
+
+        var stale = CompletableFuture.runAsync(() -> service.syncRating(seller));
+        assertThat(firstRead.await(10, TimeUnit.SECONDS)).isTrue();
+
+        source.set(new SellerRating(4.5, 1));                    // the first review is submitted
+        var fresh = CompletableFuture.runAsync(() -> service.syncRating(seller));
+
+        // The fresh sync must wait for the stale one instead of reading and writing first.
+        assertThatThrownBy(() -> fresh.get(700, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+        assertThat(reads.get()).isEqualTo(1);
+
+        releaseFirst.countDown();
+        stale.get(10, TimeUnit.SECONDS);
+        fresh.get(10, TimeUnit.SECONDS);
+
+        assertThat(reads.get()).isEqualTo(2);
+        var row = jdbc.queryForMap(
+                "SELECT average_rating, review_count FROM seller_directory WHERE seller_id = ?", seller);
+        assertThat(((Number) row.get("review_count")).longValue()).isEqualTo(1);
+        assertThat((BigDecimal) row.get("average_rating")).isEqualByComparingTo("4.5");
     }
 
     private static void await(CountDownLatch latch) {

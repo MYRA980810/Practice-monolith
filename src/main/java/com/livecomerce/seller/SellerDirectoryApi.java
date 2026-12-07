@@ -1,6 +1,5 @@
 package com.livecomerce.seller;
 
-import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -33,6 +32,9 @@ public interface SellerDirectoryApi {
      */
     void syncLive(UUID sellerId);
 
-    /** @param averageOrNull null when the seller has no reviews */
-    void syncRating(UUID sellerId, BigDecimal averageOrNull, long count);
+    /**
+     * Re-reads the seller's rating aggregate through {@link LoadSellerRatingPort} and stores it (no
+     * average when the seller has no reviews), serialized per seller like {@link #syncLive}.
+     */
+    void syncRating(UUID sellerId);
 }
