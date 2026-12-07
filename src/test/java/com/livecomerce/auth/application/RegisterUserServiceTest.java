@@ -1,5 +1,8 @@
 package com.livecomerce.auth.application;
 
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import com.livecomerce.auth.domain.SellerIdentityChangedEvent;
 import com.livecomerce.auth.application.port.in.RegisterUserUseCase.RegisterCommand;
 import com.livecomerce.auth.application.port.out.LoadUserPort;
 import com.livecomerce.auth.application.port.out.SaveUserPort;
@@ -156,5 +159,29 @@ class RegisterUserServiceTest {
         service.register(EMAIL_COMMAND);
 
         verify(tokenGeneratorPort, never()).generate(any());
+    }
+
+    @Test
+    void register_asSeller_publishesSellerIdentityChanged() {
+        var saved = User.create("seller@test.com", "bcrypt", "Sam", "Seller", null, Role.SELLER);
+        when(loadUserPort.loadByEmail("seller@test.com")).thenReturn(Optional.empty());
+        when(passwordEncoder.encode("secret123")).thenReturn("bcrypt");
+        when(saveUserPort.save(any())).thenReturn(saved);
+
+        service.register(new RegisterCommand("seller@test.com", "secret123", "Sam", "Seller", Role.SELLER));
+
+        verify(eventPublisher).publishEvent(new SellerIdentityChangedEvent(saved.getId()));
+    }
+
+    @Test
+    void register_asBuyer_doesNotPublishSellerIdentityChanged() {
+        var saved = User.create("buyer@test.com", "bcrypt", "Jane", "Doe", null, Role.BUYER);
+        when(loadUserPort.loadByEmail("buyer@test.com")).thenReturn(Optional.empty());
+        when(passwordEncoder.encode("secret123")).thenReturn("bcrypt");
+        when(saveUserPort.save(any())).thenReturn(saved);
+
+        service.register(EMAIL_COMMAND);
+
+        verify(eventPublisher, never()).publishEvent(any(SellerIdentityChangedEvent.class));
     }
 }

@@ -7,6 +7,8 @@ import com.livecomerce.auth.application.port.out.LoadUserPort;
 import com.livecomerce.auth.application.port.out.SaveUserPort;
 import com.livecomerce.auth.application.port.out.TokenGeneratorPort;
 import com.livecomerce.auth.application.port.out.VerifyOtpPort;
+import com.livecomerce.auth.domain.Role;
+import com.livecomerce.auth.domain.SellerIdentityChangedEvent;
 import com.livecomerce.auth.domain.User;
 import com.livecomerce.auth.domain.UserRegisteredEvent;
 import lombok.RequiredArgsConstructor;
@@ -50,6 +52,9 @@ public class RegisterUserService implements RegisterUserUseCase {
         var saved = saveUserPort.save(user);
         var contactValue = saved.getEmail() != null ? saved.getEmail() : saved.getPhone();
         eventPublisher.publishEvent(new UserRegisteredEvent(saved.getId(), contactValue, saved.getRole()));
+        if (saved.getRole() == Role.SELLER) {
+            eventPublisher.publishEvent(new SellerIdentityChangedEvent(saved.getId()));
+        }
 
         var channel = saved.resolveChannel();
         verifyOtpPort.send(saved.resolveRecipient(), channel);

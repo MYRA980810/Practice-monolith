@@ -1,5 +1,9 @@
 package com.livecomerce.auth.application;
 
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import org.springframework.context.ApplicationEventPublisher;
+import com.livecomerce.auth.domain.SellerIdentityChangedEvent;
 import com.livecomerce.auth.application.port.out.LoadUserPort;
 import com.livecomerce.auth.application.port.out.SaveUserPort;
 import com.livecomerce.auth.domain.Role;
@@ -27,6 +31,7 @@ class ProfileCompletionEventListenerTest {
 
     @Mock LoadUserPort loadUserPort;
     @Mock SaveUserPort saveUserPort;
+    @Mock ApplicationEventPublisher eventPublisher;
     @InjectMocks ProfileCompletionEventListener sut;
 
     private static User user(Role role) {
@@ -79,6 +84,7 @@ class ProfileCompletionEventListenerTest {
         var captor = ArgumentCaptor.forClass(User.class);
         verify(saveUserPort).save(captor.capture());
         assertThat(captor.getValue().isAddressRequirementMet()).isTrue();
+        verify(eventPublisher).publishEvent(new SellerIdentityChangedEvent(seller.getId()));
     }
 
     @Test
@@ -93,6 +99,7 @@ class ProfileCompletionEventListenerTest {
         var captor = ArgumentCaptor.forClass(User.class);
         verify(saveUserPort).save(captor.capture());
         assertThat(captor.getValue().isPaymentRequirementMet()).isTrue();
+        verify(eventPublisher, never()).publishEvent(any(SellerIdentityChangedEvent.class));
     }
 
     @Test
@@ -107,5 +114,7 @@ class ProfileCompletionEventListenerTest {
         var captor = ArgumentCaptor.forClass(User.class);
         verify(saveUserPort).save(captor.capture());
         assertThat(captor.getValue().isPaymentRequirementMet()).isTrue();
+        verify(eventPublisher).publishEvent(new SellerIdentityChangedEvent(seller.getId()));
     }
+
 }

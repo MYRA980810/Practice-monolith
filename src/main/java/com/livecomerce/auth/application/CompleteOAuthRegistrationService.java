@@ -6,8 +6,11 @@ import com.livecomerce.auth.application.port.out.IssueRefreshTokenPort;
 import com.livecomerce.auth.application.port.out.LoadUserPort;
 import com.livecomerce.auth.application.port.out.SaveUserPort;
 import com.livecomerce.auth.application.port.out.TokenGeneratorPort;
+import com.livecomerce.auth.domain.Role;
+import com.livecomerce.auth.domain.SellerIdentityChangedEvent;
 import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +23,7 @@ public class CompleteOAuthRegistrationService implements CompleteOAuthRegistrati
     private final SaveUserPort saveUserPort;
     private final TokenGeneratorPort tokenGeneratorPort;
     private final IssueRefreshTokenPort issueRefreshTokenPort;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     public AuthResult complete(CompleteOAuthCommand command) {
@@ -35,6 +39,9 @@ public class CompleteOAuthRegistrationService implements CompleteOAuthRegistrati
 
         user.assignRole(command.role());
         var saved = saveUserPort.save(user);
+        if (saved.getRole() == Role.SELLER) {
+            eventPublisher.publishEvent(new SellerIdentityChangedEvent(saved.getId()));
+        }
 
         var rawRefreshToken = issueRefreshTokenPort.issueForUser(saved.getId());
         return AuthResult.of(

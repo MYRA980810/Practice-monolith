@@ -1,5 +1,8 @@
 package com.livecomerce.auth.application;
 
+import static org.mockito.Mockito.never;
+import org.springframework.context.ApplicationEventPublisher;
+import com.livecomerce.auth.domain.SellerIdentityChangedEvent;
 import com.livecomerce.auth.application.port.in.UpdateUserAvatarUseCase.UpdateUserAvatarCommand;
 import com.livecomerce.auth.application.port.out.LoadUserPort;
 import com.livecomerce.auth.application.port.out.SaveUserPort;
@@ -24,6 +27,7 @@ class UpdateUserAvatarServiceTest {
 
     @Mock LoadUserPort loadUserPort;
     @Mock SaveUserPort saveUserPort;
+    @Mock ApplicationEventPublisher eventPublisher;
 
     @InjectMocks UpdateUserAvatarService service;
 
@@ -45,6 +49,7 @@ class UpdateUserAvatarServiceTest {
         assertThat(result).isEqualTo(AVATAR_URL);
         assertThat(user.getAvatarUrl()).isEqualTo(AVATAR_URL);
         verify(saveUserPort).save(user);
+        verify(eventPublisher).publishEvent(new SellerIdentityChangedEvent(user.getId()));
     }
 
     @Test
@@ -54,5 +59,16 @@ class UpdateUserAvatarServiceTest {
         assertThatThrownBy(() ->
                 service.updateAvatar(new UpdateUserAvatarCommand(USER_ID, AVATAR_URL)))
                 .isInstanceOf(ContactNotFoundException.class);
+    }
+
+    @Test
+    void updateAvatar_ofABuyer_doesNotPublishSellerIdentityChanged() {
+        var buyer = User.create("b@test.com", "hash", "Bob", "Buyer", null, com.livecomerce.auth.domain.Role.BUYER);
+        when(loadUserPort.loadById(USER_ID)).thenReturn(Optional.of(buyer));
+        when(saveUserPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.updateAvatar(new UpdateUserAvatarCommand(USER_ID, AVATAR_URL));
+
+        verify(eventPublisher, never()).publishEvent(any(SellerIdentityChangedEvent.class));
     }
 }
