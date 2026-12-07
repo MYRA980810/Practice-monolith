@@ -58,6 +58,15 @@ interface SellerDirectoryJpaRepository extends JpaRepository<SellerDirectoryRow,
                       @Param("count") long count);
 
     /**
+     * Transaction-scoped advisory lock on {@code (scope, hash of the seller id)}. A hash collision
+     * only serializes two unrelated sellers. The void function is selected FROM so the query
+     * returns a row.
+     */
+    @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(:scope, hashtext(CAST(:sellerId AS text)))",
+            nativeQuery = true)
+    int lockForSync(@Param("scope") int scope, @Param("sellerId") UUID sellerId);
+
+    /**
      * The order matches idx_seller_directory_listing. {@code pattern} is a LIKE pattern whose
      * wildcards in the user's term were already escaped with a backslash.
      */

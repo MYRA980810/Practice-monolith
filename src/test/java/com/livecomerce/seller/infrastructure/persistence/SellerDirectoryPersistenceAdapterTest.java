@@ -1,6 +1,7 @@
 package com.livecomerce.seller.infrastructure.persistence;
 
 import com.livecomerce.seller.application.port.out.SellerDirectoryPort.Identity;
+import com.livecomerce.seller.application.port.out.SellerDirectoryPort.SyncScope;
 import com.livecomerce.seller.application.query.SellerDirectoryEntry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -11,8 +12,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -20,8 +24,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Runs against the real (Flyway-migrated) PostgreSQL schema. Each adapter call commits on its own,
@@ -37,6 +43,7 @@ class SellerDirectoryPersistenceAdapterTest {
 
     @Autowired SellerDirectoryPersistenceAdapter adapter;
     @Autowired JdbcTemplate                      jdbc;
+    @Autowired PlatformTransactionManager        txManager;
 
     private final List<UUID> users = new ArrayList<>();
     private final String marker = "zq" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
@@ -159,6 +166,28 @@ class SellerDirectoryPersistenceAdapterTest {
                 .extracting(SellerDirectoryEntry::sellerId).contains(seller);
     }
 
+    @Test
+    void lockForSync_holdsTheSellersScopeLockUntilTheTransactionEnds() {
+        var seller = UUID.randomUUID();
+
+        new TransactionTemplate(txManager).executeWithoutResult(status -> {
+            adapter.lockForSync(seller, SyncScope.LIVE);
+
+            assertThat(canLockElsewhere(seller, SyncScope.LIVE)).isFalse();
+            assertThat(canLockElsewhere(seller, SyncScope.RATING)).isTrue();
+            assertThat(canLockElsewhere(UUID.randomUUID(), SyncScope.LIVE)).isTrue();
+        });
+
+        assertThat(canLockElsewhere(seller, SyncScope.LIVE)).isTrue();
+    }
+
+    @Test
+    void lockForSync_outsideATransaction_isRejected() {
+        // A session-less xact lock would be released at once and serialize nothing.
+        assertThatThrownBy(() -> adapter.lockForSync(UUID.randomUUID(), SyncScope.LIVE))
+                .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────────
 
     private void add(UUID seller, OffsetDateTime createdAt, String rating, long count, UUID liveId) {
@@ -187,6 +216,21 @@ class SellerDirectoryPersistenceAdapterTest {
         var seller = users.getFirst();
         var page = adapter.search(null, PageRequest.of(0, 10_000)).getContent();
         return page.stream().filter(e -> e.sellerId().equals(seller)).findFirst().orElseThrow();
+    }
+
+    /** Tries the lock from another connection, giving up after a short lock timeout. */
+    private boolean canLockElsewhere(UUID seller, SyncScope scope) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                new TransactionTemplate(txManager).executeWithoutResult(status -> {
+                    jdbc.execute("SET LOCAL lock_timeout = '200ms'");
+                    adapter.lockForSync(seller, scope);
+                });
+                return true;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }).join();
     }
 
     private UUID seedUser() {

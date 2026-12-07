@@ -22,6 +22,15 @@ interface LiveJpaRepository extends JpaRepository<Live, UUID> {
 
     long countBySellerIdAndStatus(UUID sellerId, LiveStatus status);
 
+    /** Native so the rule stays textually identical to the V70 seller directory backfill. */
+    @Query(value = """
+            SELECT id FROM lives
+            WHERE seller_id = :sellerId AND status IN ('LIVE', 'RECONNECTING')
+            ORDER BY started_at DESC NULLS LAST, id DESC
+            LIMIT 1
+            """, nativeQuery = true)
+    Optional<UUID> findActiveLiveIdBySellerId(@Param("sellerId") UUID sellerId);
+
     /** The seller's lives, most recent activity first (end, else start, else schedule), then id desc. */
     @Query(value = "SELECT l FROM Live l WHERE l.sellerId = :sellerId " +
                    "ORDER BY COALESCE(l.endedAt, l.startedAt, l.scheduledAt) DESC NULLS LAST, l.id DESC",
