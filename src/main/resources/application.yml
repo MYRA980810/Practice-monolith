@@ -215,6 +215,16 @@ live:
       handshake-retry-ms: ${LIVE_FEED_SSE_HANDSHAKE_RETRY_MS:15000}
       handshake-retry-jitter-ms: ${LIVE_FEED_SSE_HANDSHAKE_RETRY_JITTER_MS:5000}
 
+seller:
+  directory:
+    reconciliation:
+      # SellerDirectoryReconciliationJob: re-syncs every seller's directory row (identity, live,
+      # rating) to heal manual DB edits and lost event publications. "-" disables it.
+      cron: ${SELLER_DIRECTORY_RECONCILIATION_CRON:0 30 4 * * *}
+      zone: ${SELLER_DIRECTORY_RECONCILIATION_ZONE:UTC}
+      # Seller ids read per keyset page; each seller is still synced in its own transactions.
+      batch-size: ${SELLER_DIRECTORY_RECONCILIATION_BATCH_SIZE:500}
+
 cloudinary:
   cloud-name: ${CLOUDINARY_CLOUD_NAME:placeholder}
   api-key: ${CLOUDINARY_API_KEY:placeholder}
