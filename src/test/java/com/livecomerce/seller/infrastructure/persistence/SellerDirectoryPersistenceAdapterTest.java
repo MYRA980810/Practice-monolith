@@ -87,6 +87,43 @@ class SellerDirectoryPersistenceAdapterTest {
     }
 
     @Test
+    void upserts_reportWhetherTheyChangedTheRow_soReconciliationCanMeasureDrift() {
+        var seller = seedUser();
+        var liveId = UUID.randomUUID();
+        var createdAt = OffsetDateTime.parse("2026-11-01T08:00:00Z");
+
+        assertThat(adapter.upsertIdentity(identity(seller, "Ana", marker, true, createdAt))).isTrue();
+        assertThat(adapter.upsertIdentity(identity(seller, "Ana", marker, true, createdAt))).isFalse();
+        assertThat(adapter.upsertIdentity(identity(seller, "Ana", marker, false, createdAt))).isTrue();
+
+        assertThat(adapter.upsertLive(seller, liveId)).isTrue();
+        assertThat(adapter.upsertLive(seller, liveId)).isFalse();
+        assertThat(adapter.upsertLive(seller, null)).isTrue();
+        assertThat(adapter.upsertLive(seller, null)).isFalse();
+
+        // 4.5 and 4.5000 are the same NUMERIC value: no drift.
+        assertThat(adapter.upsertRating(seller, new BigDecimal("4.5"), 3)).isTrue();
+        assertThat(adapter.upsertRating(seller, new BigDecimal("4.5000"), 3)).isFalse();
+        assertThat(adapter.upsertRating(seller, null, 0)).isTrue();
+        assertThat(adapter.upsertRating(seller, null, 0)).isFalse();
+    }
+
+    @Test
+    void markIneligible_hidesAnExistingRow_andNeverCreatesOne() {
+        var listed = seedUser();
+        var absent = seedUser();
+        adapter.upsertIdentity(identity(listed, "Ana", marker, true, OffsetDateTime.now()));
+
+        assertThat(adapter.markIneligible(listed)).isTrue();
+        assertThat(adapter.markIneligible(listed)).isFalse();
+        assertThat(adapter.markIneligible(absent)).isFalse();
+
+        assertThat(search(marker, 0, 10)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM seller_directory WHERE seller_id = ?",
+                Integer.class, absent)).isZero();
+    }
+
+    @Test
     void search_returnsOnlyEligibleSellers() {
         var eligible = seedUser();
         var hidden = seedUser();
@@ -175,6 +212,7 @@ class SellerDirectoryPersistenceAdapterTest {
 
             assertThat(canLockElsewhere(seller, SyncScope.LIVE)).isFalse();
             assertThat(canLockElsewhere(seller, SyncScope.RATING)).isTrue();
+            assertThat(canLockElsewhere(seller, SyncScope.IDENTITY)).isTrue();
             assertThat(canLockElsewhere(UUID.randomUUID(), SyncScope.LIVE)).isTrue();
         });
 

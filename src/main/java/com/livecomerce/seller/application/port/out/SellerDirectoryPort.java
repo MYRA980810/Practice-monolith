@@ -13,8 +13,8 @@ public interface SellerDirectoryPort {
     record Identity(UUID sellerId, String displayName, String avatarUrl, String searchText,
                     boolean eligible, OffsetDateTime createdAt) {}
 
-    /** Independent per-seller locks: live and rating syncs write different columns. */
-    enum SyncScope { LIVE, RATING }
+    /** Independent per-seller locks: identity, live and rating syncs write different columns. */
+    enum SyncScope { IDENTITY, LIVE, RATING }
 
     /**
      * Blocks until the current transaction holds the seller's lock for {@code scope}; it is released
@@ -22,14 +22,21 @@ public interface SellerDirectoryPort {
      */
     void lockForSync(UUID sellerId, SyncScope scope);
 
+    // Every write returns whether it changed the row (an insert counts). An update whose values equal
+    // the stored ones is skipped, so updated_at moves only on real changes and reconciliation can
+    // measure drift.
+
     /** Partial upsert: touches only the identity columns of the row. */
-    void upsertIdentity(Identity identity);
+    boolean upsertIdentity(Identity identity);
 
     /** Partial upsert: touches only the live column of the row. */
-    void upsertLive(UUID sellerId, UUID activeLiveId);
+    boolean upsertLive(UUID sellerId, UUID activeLiveId);
 
     /** Partial upsert: touches only the rating columns of the row. */
-    void upsertRating(UUID sellerId, BigDecimal average, long count);
+    boolean upsertRating(UUID sellerId, BigDecimal average, long count);
+
+    /** Hides the seller's row if there is one; never creates a row. */
+    boolean markIneligible(UUID sellerId);
 
     /**
      * Eligible sellers only, in the fixed listing order (live first, rating desc with unrated last,

@@ -1,5 +1,8 @@
 package com.livecomerce.auth.application;
 
+import static org.mockito.Mockito.never;
+import org.springframework.context.ApplicationEventPublisher;
+import com.livecomerce.auth.domain.SellerIdentityChangedEvent;
 import com.livecomerce.auth.application.port.in.UpdateUserAliasUseCase.UpdateUserAliasCommand;
 import com.livecomerce.auth.application.port.out.LoadUserPort;
 import com.livecomerce.auth.application.port.out.SaveUserPort;
@@ -25,6 +28,7 @@ class UpdateUserAliasServiceTest {
 
     @Mock LoadUserPort loadUserPort;
     @Mock SaveUserPort saveUserPort;
+    @Mock ApplicationEventPublisher eventPublisher;
 
     @InjectMocks UpdateUserAliasService service;
 
@@ -47,6 +51,7 @@ class UpdateUserAliasServiceTest {
         assertThat(result).isEqualTo(ALIAS);
         assertThat(user.getAlias()).isEqualTo(ALIAS);
         verify(saveUserPort).save(user);
+        verify(eventPublisher).publishEvent(new SellerIdentityChangedEvent(user.getId()));
     }
 
     @Test
@@ -81,5 +86,17 @@ class UpdateUserAliasServiceTest {
         var result = service.updateAlias(new UpdateUserAliasCommand(USER_ID, ALIAS));
 
         assertThat(result).isEqualTo(ALIAS);
+    }
+
+    @Test
+    void updateAlias_ofABuyer_doesNotPublishSellerIdentityChanged() {
+        var buyer = User.create("b@test.com", "hash", "Bob", "Buyer", null, com.livecomerce.auth.domain.Role.BUYER);
+        when(loadUserPort.loadById(USER_ID)).thenReturn(Optional.of(buyer));
+        lenient().when(loadUserPort.loadByAlias(ALIAS)).thenReturn(Optional.empty());
+        when(saveUserPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.updateAlias(new UpdateUserAliasCommand(USER_ID, ALIAS));
+
+        verify(eventPublisher, never()).publishEvent(any(SellerIdentityChangedEvent.class));
     }
 }

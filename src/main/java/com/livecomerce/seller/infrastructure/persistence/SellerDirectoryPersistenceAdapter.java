@@ -18,34 +18,46 @@ import java.util.UUID;
 class SellerDirectoryPersistenceAdapter implements SellerDirectoryPort {
 
     /** First key of the two-int advisory lock, one per scope; no other code takes advisory locks. */
-    private static final int LIVE_LOCK_SPACE   = 70_001;
-    private static final int RATING_LOCK_SPACE = 70_002;
+    private static final int LIVE_LOCK_SPACE     = 70_001;
+    private static final int RATING_LOCK_SPACE   = 70_002;
+    private static final int IDENTITY_LOCK_SPACE = 70_003;
 
     private final SellerDirectoryJpaRepository repository;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void lockForSync(UUID sellerId, SyncScope scope) {
-        repository.lockForSync(scope == SyncScope.LIVE ? LIVE_LOCK_SPACE : RATING_LOCK_SPACE, sellerId);
+        var space = switch (scope) {
+            case IDENTITY -> IDENTITY_LOCK_SPACE;
+            case LIVE -> LIVE_LOCK_SPACE;
+            case RATING -> RATING_LOCK_SPACE;
+        };
+        repository.lockForSync(space, sellerId);
     }
 
     @Override
     @Transactional
-    public void upsertIdentity(Identity i) {
-        repository.upsertIdentity(i.sellerId(), i.displayName(), i.avatarUrl(), i.searchText(),
+    public boolean upsertIdentity(Identity i) {
+        return 0 < repository.upsertIdentity(i.sellerId(), i.displayName(), i.avatarUrl(), i.searchText(),
                 i.eligible(), i.createdAt());
     }
 
     @Override
     @Transactional
-    public void upsertLive(UUID sellerId, UUID activeLiveId) {
-        repository.upsertLive(sellerId, activeLiveId);
+    public boolean upsertLive(UUID sellerId, UUID activeLiveId) {
+        return 0 < repository.upsertLive(sellerId, activeLiveId);
     }
 
     @Override
     @Transactional
-    public void upsertRating(UUID sellerId, BigDecimal average, long count) {
-        repository.upsertRating(sellerId, average, count);
+    public boolean upsertRating(UUID sellerId, BigDecimal average, long count) {
+        return 0 < repository.upsertRating(sellerId, average, count);
+    }
+
+    @Override
+    @Transactional
+    public boolean markIneligible(UUID sellerId) {
+        return 0 < repository.markIneligible(sellerId);
     }
 
     @Override

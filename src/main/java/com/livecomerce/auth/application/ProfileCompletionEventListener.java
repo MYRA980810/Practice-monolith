@@ -3,11 +3,14 @@ package com.livecomerce.auth.application;
 import com.livecomerce.auth.application.port.out.LoadUserPort;
 import com.livecomerce.auth.application.port.out.SaveUserPort;
 import com.livecomerce.auth.domain.Role;
+import com.livecomerce.auth.domain.SellerIdentityChangedEvent;
+import com.livecomerce.auth.domain.User;
 import com.livecomerce.payment.BuyerPaymentMethodAttachedEvent;
 import com.livecomerce.payment.SellerPayoutAccountActivatedEvent;
 import com.livecomerce.store.BuyerAddressAddedEvent;
 import com.livecomerce.store.SellerAddressAddedEvent;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -21,6 +24,7 @@ public class ProfileCompletionEventListener {
 
     private final LoadUserPort loadUserPort;
     private final SaveUserPort saveUserPort;
+    private final ApplicationEventPublisher eventPublisher;
 
     @ApplicationModuleListener
     void on(BuyerAddressAddedEvent event) {
@@ -48,8 +52,16 @@ public class ProfileCompletionEventListener {
                 .ifPresent(u -> {
                     u.markAddressRequirementMet();
                     saveUserPort.save(u);
+                    publishIfSeller(u);
                     log.info("Address requirement met — userId={} role={}", userId, expectedRole);
                 });
+    }
+
+    /** Profile completion makes a seller eligible for the seller directory. */
+    private void publishIfSeller(User user) {
+        if (user.getRole() == Role.SELLER) {
+            eventPublisher.publishEvent(new SellerIdentityChangedEvent(user.getId()));
+        }
     }
 
     private void markPayment(UUID userId, Role expectedRole) {
@@ -58,6 +70,7 @@ public class ProfileCompletionEventListener {
                 .ifPresent(u -> {
                     u.markPaymentRequirementMet();
                     saveUserPort.save(u);
+                    publishIfSeller(u);
                     log.info("Payment requirement met — userId={} role={}", userId, expectedRole);
                 });
     }

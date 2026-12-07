@@ -1,5 +1,9 @@
 package com.livecomerce.auth.application;
 
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import org.springframework.context.ApplicationEventPublisher;
+import com.livecomerce.auth.domain.SellerIdentityChangedEvent;
 import com.livecomerce.auth.application.port.in.CompleteOAuthRegistrationUseCase.CompleteOAuthCommand;
 import com.livecomerce.auth.application.port.out.IssueRefreshTokenPort;
 import com.livecomerce.auth.application.port.out.LoadUserPort;
@@ -29,6 +33,7 @@ class CompleteOAuthRegistrationServiceTest {
     @Mock SaveUserPort saveUserPort;
     @Mock TokenGeneratorPort tokenGeneratorPort;
     @Mock IssueRefreshTokenPort issueRefreshTokenPort;
+    @Mock ApplicationEventPublisher eventPublisher;
 
     @InjectMocks CompleteOAuthRegistrationService service;
 
@@ -49,6 +54,7 @@ class CompleteOAuthRegistrationServiceTest {
 
         assertThat(result.accessToken()).isEqualTo("full-jwt");
         assertThat(user.getRole()).isEqualTo(Role.SELLER);
+        verify(eventPublisher).publishEvent(new SellerIdentityChangedEvent(user.getId()));
     }
 
     @Test
@@ -64,6 +70,7 @@ class CompleteOAuthRegistrationServiceTest {
         service.complete(new CompleteOAuthCommand(OAUTH_PENDING_TOKEN, Role.BUYER));
 
         assertThat(user.getRole()).isEqualTo(Role.BUYER);
+        verify(eventPublisher, never()).publishEvent(any(SellerIdentityChangedEvent.class));
     }
 
     @Test
@@ -74,4 +81,5 @@ class CompleteOAuthRegistrationServiceTest {
         assertThatThrownBy(() -> service.complete(new CompleteOAuthCommand(OAUTH_PENDING_TOKEN, Role.BUYER)))
                 .isInstanceOf(OAuthPendingTokenInvalidException.class);
     }
+
 }
