@@ -14,10 +14,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class SellerProfileStoreAdaptersTest {
@@ -100,6 +103,33 @@ class SellerProfileStoreAdaptersTest {
             when(loadStorePort.loadByUserId(SELLER_ID)).thenReturn(Optional.of(store));
 
             assertThat(adapter.loadPublicStore(SELLER_ID)).isEmpty();
+        }
+
+        @Test
+        void loadPublicStores_keysEachVisibleStoreByItsSeller_andOmitsHiddenOnes() {
+            var otherSeller = UUID.randomUUID();
+            var suspendedSeller = UUID.randomUUID();
+            var deactivatedSeller = UUID.randomUUID();
+            var withoutStore = UUID.randomUUID();
+            var closed = Store.create(otherSeller, "Other", "other", null, null);
+            closed.closeTemporarily();
+            var suspended = Store.create(suspendedSeller, "Suspended", "suspended", null, null);
+            suspended.suspend(SuspensionReason.POLICY_VIOLATION);
+            var deactivated = Store.create(deactivatedSeller, "Gone", "gone", null, null);
+            deactivated.deactivate();
+            var sellers = List.of(SELLER_ID, otherSeller, suspendedSeller, deactivatedSeller, withoutStore);
+            when(loadStorePort.loadByUserIds(sellers)).thenReturn(List.of(store(), closed, suspended, deactivated));
+
+            assertThat(adapter.loadPublicStores(sellers)).isEqualTo(Map.of(
+                    SELLER_ID, new SellerStore("jane-shop", "Jane Shop", true),
+                    otherSeller, new SellerStore("other", "Other", false)));
+        }
+
+        @Test
+        void loadPublicStores_withNoSellers_isEmpty_withoutQuerying() {
+            assertThat(adapter.loadPublicStores(List.of())).isEmpty();
+
+            verifyNoInteractions(loadStorePort);
         }
 
         @Test

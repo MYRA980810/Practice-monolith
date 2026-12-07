@@ -25,6 +25,11 @@ class StorePersistenceAdapter implements LoadStorePort, SaveStorePort {
     }
 
     @Override
+    public List<Store> loadByUserIds(Collection<UUID> userIds) {
+        return userIds.isEmpty() ? List.of() : repository.findByUserIdIn(userIds);
+    }
+
+    @Override
     public Optional<Store> loadBySlug(String slug) {
         return repository.findBySlug(slug);
     }
