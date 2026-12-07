@@ -49,6 +49,11 @@ class UserPersistenceAdapter implements LoadUserPort, SaveUserPort {
     }
 
     @Override
+    public List<UUID> loadSellerIdsAfter(UUID afterId, int limit) {
+        return repository.findSellerIdsAfter(afterId, limit);
+    }
+
+    @Override
     public User save(User user) {
         return repository.save(user);
     }

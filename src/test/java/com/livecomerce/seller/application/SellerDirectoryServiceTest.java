@@ -3,7 +3,8 @@ package com.livecomerce.seller.application;
 import com.livecomerce.seller.LoadSellerActiveLivePort;
 import com.livecomerce.seller.LoadSellerRatingPort;
 import com.livecomerce.seller.LoadSellerRatingPort.SellerRating;
-import com.livecomerce.seller.SellerDirectoryApi.IdentitySnapshot;
+import com.livecomerce.seller.LoadSellerDirectoryIdentityPort;
+import com.livecomerce.seller.LoadSellerDirectoryIdentityPort.SellerDirectoryIdentity;
 import com.livecomerce.seller.application.port.out.SellerDirectoryPort;
 import com.livecomerce.seller.application.port.out.SellerDirectoryPort.Identity;
 import com.livecomerce.seller.application.port.out.SellerDirectoryPort.SyncScope;
@@ -18,7 +19,10 @@ import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,26 +32,45 @@ class SellerDirectoryServiceTest {
     @Mock SellerDirectoryPort port;
     @Mock LoadSellerActiveLivePort activeLivePort;
     @Mock LoadSellerRatingPort ratingPort;
+    @Mock LoadSellerDirectoryIdentityPort identityPort;
     @InjectMocks SellerDirectoryService service;
 
     private final UUID sellerId = UUID.randomUUID();
 
     @Test
-    void syncIdentity_storesTheSnapshot_withTheNormalizedSearchText() {
+    void syncIdentity_readsTheIdentityUnderTheSellersLock_thenStoresIt_withTheNormalizedSearchText() {
         var createdAt = OffsetDateTime.parse("2026-11-01T08:00:00Z");
+        when(identityPort.loadIdentity(sellerId)).thenReturn(Optional.of(new SellerDirectoryIdentity(
+                "MaríaStore", "http://a/b.png", "MaríaStore", "María", "Núñez", true, createdAt)));
+        var expected = new Identity(sellerId, "MaríaStore", "http://a/b.png", "mariastore maria nunez", true, createdAt);
+        when(port.upsertIdentity(expected)).thenReturn(true);
 
-        service.syncIdentity(new IdentitySnapshot(sellerId, "MaríaStore", "http://a/b.png",
-                "MaríaStore", "María", "Núñez", true, createdAt));
+        assertThat(service.syncIdentity(sellerId)).isTrue();
 
-        verify(port).upsertIdentity(new Identity(sellerId, "MaríaStore", "http://a/b.png",
-                "mariastore maria nunez", true, createdAt));
+        var order = inOrder(port, identityPort);
+        order.verify(port).lockForSync(sellerId, SyncScope.IDENTITY);
+        order.verify(identityPort).loadIdentity(sellerId);
+        order.verify(port).upsertIdentity(expected);
     }
 
     @Test
     void syncIdentity_withoutAnyName_storesAnEmptySearchText() {
-        service.syncIdentity(new IdentitySnapshot(sellerId, null, null, null, null, null, false, null));
+        when(identityPort.loadIdentity(sellerId)).thenReturn(Optional.of(
+                new SellerDirectoryIdentity(null, null, null, null, null, false, null)));
+
+        assertThat(service.syncIdentity(sellerId)).isFalse();
 
         verify(port).upsertIdentity(new Identity(sellerId, null, null, "", false, null));
+    }
+
+    @Test
+    void syncIdentity_whenTheUserIsNoLongerASeller_onlyHidesAnExistingRow() {
+        when(identityPort.loadIdentity(sellerId)).thenReturn(Optional.empty());
+        when(port.markIneligible(sellerId)).thenReturn(true);
+
+        assertThat(service.syncIdentity(sellerId)).isTrue();
+
+        verify(port, never()).upsertIdentity(any());
     }
 
     @Test
@@ -55,7 +78,9 @@ class SellerDirectoryServiceTest {
         var liveId = UUID.randomUUID();
         when(activeLivePort.loadActiveLiveId(sellerId)).thenReturn(Optional.of(liveId));
 
-        service.syncLive(sellerId);
+        when(port.upsertLive(sellerId, liveId)).thenReturn(true);
+
+        assertThat(service.syncLive(sellerId)).isTrue();
 
         var order = inOrder(port, activeLivePort);
         order.verify(port).lockForSync(sellerId, SyncScope.LIVE);
@@ -75,8 +100,9 @@ class SellerDirectoryServiceTest {
     @Test
     void syncRating_readsTheAggregateUnderTheSellersLock_thenStoresIt() {
         when(ratingPort.loadRating(sellerId)).thenReturn(Optional.of(new SellerRating(4.25, 12)));
+        when(port.upsertRating(sellerId, new BigDecimal("4.25"), 12)).thenReturn(true);
 
-        service.syncRating(sellerId);
+        assertThat(service.syncRating(sellerId)).isTrue();
 
         var order = inOrder(port, ratingPort);
         order.verify(port).lockForSync(sellerId, SyncScope.RATING);

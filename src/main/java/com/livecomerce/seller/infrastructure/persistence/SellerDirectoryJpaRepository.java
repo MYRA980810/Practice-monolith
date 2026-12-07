@@ -14,7 +14,9 @@ import java.util.UUID;
 /**
  * Every writer is an {@code INSERT ... ON CONFLICT (seller_id) DO UPDATE} that sets only its
  * owner's columns, so identity, live and rating syncs never overwrite each other and a first
- * write for an unseen seller creates the row.
+ * write for an unseen seller creates the row. The {@code WHERE ... IS DISTINCT FROM} skips no-op
+ * updates, so the returned row count says whether anything changed. EXCLUDED values are already
+ * coerced to the column types (e.g. NUMERIC(6,4)), so equal values never count as a change.
  */
 interface SellerDirectoryJpaRepository extends JpaRepository<SellerDirectoryRow, UUID> {
 
@@ -30,8 +32,13 @@ interface SellerDirectoryJpaRepository extends JpaRepository<SellerDirectoryRow,
                 eligible          = EXCLUDED.eligible,
                 seller_created_at = EXCLUDED.seller_created_at,
                 updated_at        = now()
+            WHERE (seller_directory.display_name, seller_directory.avatar_url, seller_directory.search_text,
+                   seller_directory.eligible, seller_directory.seller_created_at)
+                  IS DISTINCT FROM
+                  (EXCLUDED.display_name, EXCLUDED.avatar_url, EXCLUDED.search_text,
+                   EXCLUDED.eligible, EXCLUDED.seller_created_at)
             """, nativeQuery = true)
-    void upsertIdentity(@Param("sellerId") UUID sellerId, @Param("displayName") String displayName,
+    int upsertIdentity(@Param("sellerId") UUID sellerId, @Param("displayName") String displayName,
                         @Param("avatarUrl") String avatarUrl, @Param("searchText") String searchText,
                         @Param("eligible") boolean eligible, @Param("createdAt") OffsetDateTime createdAt);
 
@@ -42,8 +49,9 @@ interface SellerDirectoryJpaRepository extends JpaRepository<SellerDirectoryRow,
             ON CONFLICT (seller_id) DO UPDATE SET
                 live_id    = EXCLUDED.live_id,
                 updated_at = now()
+            WHERE seller_directory.live_id IS DISTINCT FROM EXCLUDED.live_id
             """, nativeQuery = true)
-    void upsertLive(@Param("sellerId") UUID sellerId, @Param("liveId") UUID liveId);
+    int upsertLive(@Param("sellerId") UUID sellerId, @Param("liveId") UUID liveId);
 
     @Modifying
     @Query(value = """
@@ -53,9 +61,16 @@ interface SellerDirectoryJpaRepository extends JpaRepository<SellerDirectoryRow,
                 average_rating = EXCLUDED.average_rating,
                 review_count   = EXCLUDED.review_count,
                 updated_at     = now()
+            WHERE (seller_directory.average_rating, seller_directory.review_count)
+                  IS DISTINCT FROM (EXCLUDED.average_rating, EXCLUDED.review_count)
             """, nativeQuery = true)
-    void upsertRating(@Param("sellerId") UUID sellerId, @Param("average") BigDecimal average,
+    int upsertRating(@Param("sellerId") UUID sellerId, @Param("average") BigDecimal average,
                       @Param("count") long count);
+
+    @Modifying
+    @Query(value = "UPDATE seller_directory SET eligible = FALSE, updated_at = now() WHERE seller_id = :sellerId AND eligible",
+            nativeQuery = true)
+    int markIneligible(@Param("sellerId") UUID sellerId);
 
     /**
      * Transaction-scoped advisory lock on {@code (scope, hash of the seller id)}. A hash collision

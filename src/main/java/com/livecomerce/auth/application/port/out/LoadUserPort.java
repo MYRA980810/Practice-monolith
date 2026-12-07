@@ -14,4 +14,7 @@ public interface LoadUserPort {
     List<User> loadByIds(Collection<UUID> ids);
     Optional<User> loadByProvider(String provider, String providerId);
     Optional<User> loadByAlias(String alias);
+
+    /** Up to {@code limit} SELLER user ids greater than {@code afterId}, in ascending uuid order. */
+    List<UUID> loadSellerIdsAfter(UUID afterId, int limit);
 }

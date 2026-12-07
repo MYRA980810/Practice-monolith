@@ -1,6 +1,8 @@
 package com.livecomerce.seller.infrastructure.persistence;
 
 import com.livecomerce.seller.LoadSellerActiveLivePort;
+import com.livecomerce.seller.LoadSellerDirectoryIdentityPort;
+import com.livecomerce.seller.LoadSellerDirectoryIdentityPort.SellerDirectoryIdentity;
 import com.livecomerce.seller.LoadSellerRatingPort;
 import com.livecomerce.seller.LoadSellerRatingPort.SellerRating;
 import com.livecomerce.seller.application.SellerDirectoryService;
@@ -52,6 +54,25 @@ class SellerDirectorySyncSerializationTest {
         @Bean ScriptedRating scriptedRating() {
             return new ScriptedRating();
         }
+
+        @Bean ScriptedIdentity scriptedIdentity() {
+            return new ScriptedIdentity();
+        }
+    }
+
+    /** The auth module's user, replaced per test. */
+    static class ScriptedIdentity implements LoadSellerDirectoryIdentityPort {
+        volatile Function<UUID, Optional<SellerDirectoryIdentity>> reader = sellerId -> Optional.empty();
+
+        @Override
+        public Optional<SellerDirectoryIdentity> loadIdentity(UUID sellerId) {
+            return reader.apply(sellerId);
+        }
+
+        @Override
+        public java.util.List<UUID> listSellerIds(UUID afterId, int limit) {
+            return java.util.List.of();
+        }
     }
 
     /** The review module's aggregate, replaced per test. */
@@ -82,6 +103,7 @@ class SellerDirectorySyncSerializationTest {
     @Autowired SellerDirectoryService service;
     @Autowired ScriptedActiveLive     activeLive;
     @Autowired ScriptedRating         rating;
+    @Autowired ScriptedIdentity       identity;
     @Autowired JdbcTemplate           jdbc;
 
     private UUID seller;
@@ -165,6 +187,44 @@ class SellerDirectorySyncSerializationTest {
                 "SELECT average_rating, review_count FROM seller_directory WHERE seller_id = ?", seller);
         assertThat(((Number) row.get("review_count")).longValue()).isEqualTo(1);
         assertThat((BigDecimal) row.get("average_rating")).isEqualByComparingTo("4.5");
+    }
+
+    @Test
+    void syncIdentity_aStaleReadCannotOverwriteANewerOne() throws Exception {
+        seller = seedSeller();
+        var created = java.time.OffsetDateTime.parse("2026-11-01T08:00:00Z");
+        var active = new SellerDirectoryIdentity("Ana", null, "Ana", "Ana", "B", true, created);
+        var source = new AtomicReference<>(active);
+        var reads = new AtomicInteger();
+        var firstRead = new CountDownLatch(1);
+        var releaseFirst = new CountDownLatch(1);
+        identity.reader = sellerId -> {
+            var value = Optional.of(source.get());
+            if (reads.incrementAndGet() == 1) {
+                firstRead.countDown();
+                await(releaseFirst);                             // stale sync stalls before writing
+            }
+            return value;
+        };
+
+        var stale = CompletableFuture.runAsync(() -> service.syncIdentity(seller));
+        assertThat(firstRead.await(10, TimeUnit.SECONDS)).isTrue();
+
+        // the seller is deactivated
+        source.set(new SellerDirectoryIdentity("Ana", null, "Ana", "Ana", "B", false, created));
+        var fresh = CompletableFuture.runAsync(() -> service.syncIdentity(seller));
+
+        // The fresh sync must wait for the stale one instead of reading and writing first.
+        assertThatThrownBy(() -> fresh.get(700, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+        assertThat(reads.get()).isEqualTo(1);
+
+        releaseFirst.countDown();
+        stale.get(10, TimeUnit.SECONDS);
+        fresh.get(10, TimeUnit.SECONDS);
+
+        assertThat(reads.get()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT eligible FROM seller_directory WHERE seller_id = ?",
+                Boolean.class, seller)).isFalse();
     }
 
     private static void await(CountDownLatch latch) {
