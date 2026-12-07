@@ -6,7 +6,6 @@ import com.livecomerce.seller.application.port.in.ListSellerFollowsUseCase;
 import com.livecomerce.shared.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
@@ -22,7 +21,7 @@ import java.util.UUID;
 
 /**
  * A buyer follows a seller account (not a store). Lists are paginated ({@code page}, {@code size}:
- * default 20, capped at {@value #MAX_PAGE_SIZE}) and always newest follow first; a client
+ * default 20, capped at {@value SellerPaging#MAX_PAGE_SIZE}) and always newest follow first; a client
  * {@code sort} is ignored.
  * <p>
  * Public so {@code auth.infrastructure.security.SellerFollowPermitAllTest} can verify that the
@@ -31,8 +30,6 @@ import java.util.UUID;
 @RestController
 @RequiredArgsConstructor
 public class SellerFollowController {
-
-    static final int MAX_PAGE_SIZE = 100;
 
     private final SellerFollowApi          sellerFollowApi;
     private final ListSellerFollowsUseCase listSellerFollowsUseCase;
@@ -79,7 +76,7 @@ public class SellerFollowController {
         if (!isTheSeller(principal, sellerId)) {
             throw new FollowersListForbiddenException();
         }
-        return ResponseEntity.ok(listSellerFollowsUseCase.listFollowers(sellerId, capped(pageable))
+        return ResponseEntity.ok(listSellerFollowsUseCase.listFollowers(sellerId, SellerPaging.capped(pageable))
                 .map(FollowerResponse::from));
     }
 
@@ -88,7 +85,7 @@ public class SellerFollowController {
     @PreAuthorize("hasRole('BUYER')")
     ResponseEntity<Page<FollowedSellerResponse>> followedSellers(
             @PageableDefault(size = 20) Pageable pageable, @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(listSellerFollowsUseCase.listFollowedSellers(principal.getUserId(), capped(pageable))
+        return ResponseEntity.ok(listSellerFollowsUseCase.listFollowedSellers(principal.getUserId(), SellerPaging.capped(pageable))
                 .map(FollowedSellerResponse::from));
     }
 
@@ -96,9 +93,5 @@ public class SellerFollowController {
         return principal != null
                 && sellerId.equals(principal.getUserId())
                 && principal.getAuthorities().stream().anyMatch(a -> "ROLE_SELLER".equals(a.getAuthority()));
-    }
-
-    private static Pageable capped(Pageable pageable) {
-        return PageRequest.of(pageable.getPageNumber(), Math.min(pageable.getPageSize(), MAX_PAGE_SIZE));
     }
 }
