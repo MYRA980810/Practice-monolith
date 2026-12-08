@@ -13,6 +13,9 @@ public interface LoadStorePort {
 
     Optional<Store> loadByUserId(UUID userId);
 
+    /** The stores of the given owners; owners without a store are absent. */
+    List<Store> loadByUserIds(Collection<UUID> userIds);
+
     Optional<Store> loadBySlug(String slug);
 
     Optional<Store> loadById(UUID storeId);

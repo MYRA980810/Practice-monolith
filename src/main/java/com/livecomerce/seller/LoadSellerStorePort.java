@@ -1,5 +1,7 @@
 package com.livecomerce.seller;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -15,4 +17,10 @@ public interface LoadSellerStorePort {
      * no store, or it is deactivated or suspended.
      */
     Optional<SellerStore> loadPublicStore(UUID sellerId);
+
+    /**
+     * {@link #loadPublicStore} for many sellers in one lookup: sellers without a publicly visible
+     * store are absent from the result.
+     */
+    Map<UUID, SellerStore> loadPublicStores(Collection<UUID> sellerIds);
 }

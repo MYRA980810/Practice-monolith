@@ -6,8 +6,11 @@ import com.livecomerce.store.domain.Store;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * The seller's store for the public profile: shown while it is active and not suspended (a store
@@ -24,7 +27,26 @@ class SellerProfileStoreAdapter implements LoadSellerStorePort {
     @Override
     public Optional<SellerStore> loadPublicStore(UUID sellerId) {
         return loadStorePort.loadByUserId(sellerId)
-                .filter(store -> store.isActive() && !store.isSuspended())
-                .map(store -> new SellerStore(store.getSlug(), store.getName(), store.isOpenForSales()));
+                .filter(SellerProfileStoreAdapter::isPublic)
+                .map(SellerProfileStoreAdapter::toSellerStore);
+    }
+
+    @Override
+    public Map<UUID, SellerStore> loadPublicStores(Collection<UUID> sellerIds) {
+        if (sellerIds.isEmpty()) {
+            return Map.of();
+        }
+        // stores.user_id is unique, so each seller maps to at most one store.
+        return loadStorePort.loadByUserIds(sellerIds).stream()
+                .filter(SellerProfileStoreAdapter::isPublic)
+                .collect(Collectors.toMap(Store::getUserId, SellerProfileStoreAdapter::toSellerStore));
+    }
+
+    private static boolean isPublic(Store store) {
+        return store.isActive() && !store.isSuspended();
+    }
+
+    private static SellerStore toSellerStore(Store store) {
+        return new SellerStore(store.getSlug(), store.getName(), store.isOpenForSales());
     }
 }
