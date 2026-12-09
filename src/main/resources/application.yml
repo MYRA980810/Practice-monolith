@@ -191,6 +191,9 @@ live:
   video-provider: ${LIVE_VIDEO_PROVIDER}
   # agora | ivs. Stays agora until the frontend moves to IVS Chat.
   chat-provider: ${LIVE_CHAT_PROVIDER:agora}
+  scheduled:
+    # A SCHEDULED live leaves Upcoming once its scheduledAt is more than this many minutes past.
+    no-show-grace-minutes: ${LIVE_SCHEDULED_NO_SHOW_GRACE_MINUTES:15}
   feed:
     agora:
       # Legacy Agora RTM "lives-feed" broadcast (LiveFeedBroadcastListener). Superseded by the
