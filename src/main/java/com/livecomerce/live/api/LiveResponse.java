@@ -27,7 +27,8 @@ public record LiveResponse(
         OffsetDateTime createdAt,
         @Nullable String ivsPlaybackUrl,
         @Nullable UUID categoryId,
-        String chatProvider
+        String chatProvider,
+        @Nullable String cancellationReason
 ) {
     static final String CHAT_PROVIDER_IVS   = "ivs";
     static final String CHAT_PROVIDER_AGORA = "agora";
@@ -48,7 +49,8 @@ public record LiveResponse(
                 live.getCreatedAt(),
                 live.getIvsPlaybackUrl(),
                 live.getCategoryId(),
-                live.hasIvsChatRoom() ? CHAT_PROVIDER_IVS : CHAT_PROVIDER_AGORA
+                live.hasIvsChatRoom() ? CHAT_PROVIDER_IVS : CHAT_PROVIDER_AGORA,
+                live.getCancellationReason() == null ? null : live.getCancellationReason().name()
         );
     }
 }
