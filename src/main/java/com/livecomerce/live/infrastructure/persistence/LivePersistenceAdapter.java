@@ -77,8 +77,8 @@ class LivePersistenceAdapter implements SaveLivePort, LoadLivePort {
     }
 
     @Override
-    public Page<Live> loadUpcoming(Pageable pageable) {
-        return repository.findByStatusAndScheduledAtIsNotNull(LiveStatus.SCHEDULED, pageable);
+    public Page<Live> loadUpcoming(Instant cutoff, Pageable pageable) {
+        return repository.findByStatusAndScheduledAtGreaterThanEqual(LiveStatus.SCHEDULED, cutoff, pageable);
     }
 
     @Override
@@ -87,8 +87,9 @@ class LivePersistenceAdapter implements SaveLivePort, LoadLivePort {
     }
 
     @Override
-    public Page<Live> loadUpcomingByCategory(UUID categoryId, Pageable pageable) {
-        return repository.findByStatusAndCategoryIdAndScheduledAtIsNotNull(LiveStatus.SCHEDULED, categoryId, pageable);
+    public Page<Live> loadUpcomingByCategory(UUID categoryId, Instant cutoff, Pageable pageable) {
+        return repository.findByStatusAndCategoryIdAndScheduledAtGreaterThanEqual(
+                LiveStatus.SCHEDULED, categoryId, cutoff, pageable);
     }
 
     @Override
@@ -107,8 +108,8 @@ class LivePersistenceAdapter implements SaveLivePort, LoadLivePort {
     }
 
     @Override
-    public List<CategoryLiveCount> countUpcomingGroupedByCategory() {
-        return toCategoryLiveCounts(repository.countUpcomingGroupedByCategory());
+    public List<CategoryLiveCount> countUpcomingGroupedByCategory(Instant cutoff) {
+        return toCategoryLiveCounts(repository.countUpcomingGroupedByCategory(cutoff));
     }
 
     /** Maps {@code [categoryId, count]} rows, preserving the query's ordering. */

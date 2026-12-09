@@ -39,13 +39,17 @@ public interface LoadLivePort {
 
     Page<Live> loadByStatus(LiveStatus status, Pageable pageable);
 
-    Page<Live> loadUpcoming(Pageable pageable);
+    /**
+     * SCHEDULED lives whose {@code scheduledAt} is at or after {@code cutoff} (so never null);
+     * lives scheduled earlier are overdue no-shows and are excluded.
+     */
+    Page<Live> loadUpcoming(Instant cutoff, Pageable pageable);
 
     /** Same as {@link #loadByStatus} but restricted to one category; uncategorized lives are excluded. */
     Page<Live> loadByStatusAndCategory(LiveStatus status, UUID categoryId, Pageable pageable);
 
     /** Same as {@link #loadUpcoming} but restricted to one category; uncategorized lives are excluded. */
-    Page<Live> loadUpcomingByCategory(UUID categoryId, Pageable pageable);
+    Page<Live> loadUpcomingByCategory(UUID categoryId, Instant cutoff, Pageable pageable);
 
     /** Lives still marked LIVE whose stream-ended signal is older than {@code cutoff}. */
     List<Live> loadStaleLive(Instant cutoff);
@@ -61,10 +65,10 @@ public interface LoadLivePort {
 
     /**
      * Number of upcoming lives per category, using the same filter as {@link #loadUpcoming}
-     * (SCHEDULED with a scheduled date); uncategorized lives are excluded.
+     * (SCHEDULED with {@code scheduledAt} at or after {@code cutoff}); uncategorized lives are excluded.
      * Ordered by count descending, ties broken by category id ascending.
      */
-    List<CategoryLiveCount> countUpcomingGroupedByCategory();
+    List<CategoryLiveCount> countUpcomingGroupedByCategory(Instant cutoff);
 
     record CategoryLiveCount(UUID categoryId, long count) {}
 }

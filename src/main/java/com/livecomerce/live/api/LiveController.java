@@ -6,6 +6,7 @@ import com.livecomerce.live.application.port.in.CancelLiveUseCase;
 import com.livecomerce.live.application.port.in.ChangeLiveCategoryUseCase;
 import com.livecomerce.live.application.port.in.CreateLiveUseCase;
 import com.livecomerce.live.application.port.in.EndLiveUseCase;
+import com.livecomerce.live.application.port.in.ListUpcomingLivesUseCase;
 import com.livecomerce.live.application.port.in.RecordViewerHeartbeatUseCase;
 import com.livecomerce.live.application.port.in.StartLiveUseCase;
 import com.livecomerce.live.application.port.out.LiveFeedPort;
@@ -46,6 +47,7 @@ class LiveController {
     private final CancelLiveUseCase cancelLiveUseCase;
     private final ChangeLiveCategoryUseCase changeLiveCategoryUseCase;
     private final RecordViewerHeartbeatUseCase recordViewerHeartbeatUseCase;
+    private final ListUpcomingLivesUseCase listUpcomingLivesUseCase;
     private final LoadLivePort loadLivePort;
     private final LiveFeedCardAssembler liveFeedCardAssembler;
     private final LiveFeedPort liveFeedPort;
@@ -175,7 +177,7 @@ class LiveController {
     @PreAuthorize("hasRole('BUYER')")
     @GetMapping("/api/lives/upcoming/category-counts")
     ResponseEntity<List<LiveCategoryCountResponse>> countUpcomingLivesByCategory() {
-        return ResponseEntity.ok(loadLivePort.countUpcomingGroupedByCategory()
+        return ResponseEntity.ok(listUpcomingLivesUseCase.countUpcomingByCategory()
                 .stream().map(LiveCategoryCountResponse::from).toList());
     }
 
@@ -186,8 +188,8 @@ class LiveController {
             @PageableDefault(size = 20, sort = "scheduledAt", direction = Sort.Direction.ASC) Pageable pageable) {
 
         var page = categoryId != null
-                ? loadLivePort.loadUpcomingByCategory(categoryId, pageable)
-                : loadLivePort.loadUpcoming(pageable);
+                ? listUpcomingLivesUseCase.listUpcomingByCategory(categoryId, pageable)
+                : listUpcomingLivesUseCase.listUpcoming(pageable);
         return ResponseEntity.ok(liveFeedCardAssembler.assembleUpcomingCards(page).map(LiveUpcomingCardResponse::from));
     }
 
