@@ -91,6 +91,7 @@ class LiveFeedBuyerOnlySecurityTest {
     @MockitoBean CancelLiveUseCase cancelLiveUseCase;
     @MockitoBean ChangeLiveCategoryUseCase changeLiveCategoryUseCase;
     @MockitoBean RecordViewerHeartbeatUseCase recordViewerHeartbeatUseCase;
+    @MockitoBean ListUpcomingLivesUseCase listUpcomingLivesUseCase;
     @MockitoBean GetLiveFeedTokenUseCase getLiveFeedTokenUseCase;
     @MockitoBean IssueFeedStreamTicketUseCase issueFeedStreamTicketUseCase;
     @MockitoBean LoadLivePort loadLivePort;
@@ -103,7 +104,7 @@ class LiveFeedBuyerOnlySecurityTest {
     @BeforeEach
     void stubFeedQueries() {
         when(loadLivePort.loadByStatus(any(), any())).thenReturn(Page.empty());
-        when(loadLivePort.loadUpcoming(any())).thenReturn(Page.empty());
+        when(listUpcomingLivesUseCase.listUpcoming(any())).thenReturn(Page.empty());
         when(liveFeedPort.currentVersion()).thenReturn(7L);
         when(getLiveFeedTokenUseCase.getFeedToken(any()))
                 .thenReturn(new GetLiveFeedTokenUseCase.FeedTokenResult("token", "lives-feed", "app-id"));

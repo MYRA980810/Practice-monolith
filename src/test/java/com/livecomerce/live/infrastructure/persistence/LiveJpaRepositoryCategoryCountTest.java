@@ -21,7 +21,8 @@ import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * Exercises the JPQL of {@link LiveJpaRepository#countByStatusGroupedByCategory} and
- * {@link LiveJpaRepository#countUpcomingGroupedByCategory} against a real PostgreSQL instance
+ * {@link LiveJpaRepository#countUpcomingGroupedByCategory} (plus the upcoming list queries'
+ * no-show cutoff) against a real PostgreSQL instance
  * (Flyway-migrated). The queries are global (not scoped to a seller or store), so pre-existing
  * LIVE rows are ended and SCHEDULED rows cancelled inside the test transaction; default
  * {@code @DataJpaTest} rollback restores them and leaves no committed rows.
@@ -35,6 +36,8 @@ class LiveJpaRepositoryCategoryCountTest {
     @Autowired EntityManager entityManager;
 
     private static final Instant IN_ONE_HOUR = Instant.now().plus(1, ChronoUnit.HOURS);
+    /** No-show cutoff: lives scheduled before it are overdue and leave the upcoming feed. */
+    private static final Instant CUTOFF = Instant.now().minus(15, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MILLIS);
 
     private UUID sellerId;
 
@@ -141,7 +144,7 @@ class LiveJpaRepositoryCategoryCountTest {
         persistScheduled(categoryId, IN_ONE_HOUR, Live::cancel);
         flushAndClear();
 
-        var rows = repository.countUpcomingGroupedByCategory();
+        var rows = repository.countUpcomingGroupedByCategory(CUTOFF);
 
         assertThat(rows).extracting(r -> r[0], r -> ((Number) r[1]).longValue())
                 .containsExactly(tuple(categoryId, 1L));
@@ -152,7 +155,7 @@ class LiveJpaRepositoryCategoryCountTest {
         persistScheduled(null, IN_ONE_HOUR, live -> { });
         flushAndClear();
 
-        var rows = repository.countUpcomingGroupedByCategory();
+        var rows = repository.countUpcomingGroupedByCategory(CUTOFF);
 
         assertThat(rows).isEmpty();
     }
@@ -171,7 +174,7 @@ class LiveJpaRepositoryCategoryCountTest {
         persistScheduled(lower, IN_ONE_HOUR, live -> { });
         flushAndClear();
 
-        var rows = repository.countUpcomingGroupedByCategory();
+        var rows = repository.countUpcomingGroupedByCategory(CUTOFF);
 
         assertThat(rows).extracting(r -> r[0], r -> ((Number) r[1]).longValue())
                 .containsExactly(
@@ -192,26 +195,73 @@ class LiveJpaRepositoryCategoryCountTest {
         persistScheduled(cat2, IN_ONE_HOUR, Live::start);
         flushAndClear();
 
-        var rows = repository.countUpcomingGroupedByCategory();
+        var rows = repository.countUpcomingGroupedByCategory(CUTOFF);
 
         assertThat(rows).hasSize(2);
         for (var row : rows) {
             var categoryId = (UUID) row[0];
-            var feedTotal = repository.findByStatusAndCategoryIdAndScheduledAtIsNotNull(
-                            LiveStatus.SCHEDULED, categoryId, PageRequest.of(0, 20))
+            var feedTotal = repository.findByStatusAndCategoryIdAndScheduledAtGreaterThanEqual(
+                            LiveStatus.SCHEDULED, categoryId, CUTOFF, PageRequest.of(0, 20))
                     .getTotalElements();
             assertThat(((Number) row[1]).longValue()).isEqualTo(feedTotal);
         }
+    }
+
+    // ── Upcoming no-show cutoff ──────────────────────────────────────────────
+
+    @Test
+    void upcoming_excludesLivesScheduledBeforeCutoff_includesAtOrAfter() {
+        var categoryId = seedCategory();
+        var overdue = persistScheduled(categoryId, CUTOFF.minusSeconds(1), live -> { });
+        var atCutoff = persistScheduled(categoryId, CUTOFF, live -> { });
+        var future = persistScheduled(categoryId, IN_ONE_HOUR, live -> { });
+        flushAndClear();
+
+        var all = repository.findByStatusAndScheduledAtGreaterThanEqual(
+                LiveStatus.SCHEDULED, CUTOFF, PageRequest.of(0, 100));
+        var byCategory = repository.findByStatusAndCategoryIdAndScheduledAtGreaterThanEqual(
+                LiveStatus.SCHEDULED, categoryId, CUTOFF, PageRequest.of(0, 100));
+        var counts = repository.countUpcomingGroupedByCategory(CUTOFF);
+
+        assertThat(all.getContent()).extracting(Live::getId)
+                .contains(atCutoff, future).doesNotContain(overdue);
+        assertThat(byCategory.getContent()).extracting(Live::getId)
+                .containsExactlyInAnyOrder(atCutoff, future);
+        assertThat(counts).extracting(r -> r[0], r -> ((Number) r[1]).longValue())
+                .containsExactly(tuple(categoryId, 2L));
+    }
+
+    @Test
+    void upcoming_withCutoff_stillExcludesNonScheduledAndUnscheduled() {
+        var categoryId = seedCategory();
+        var scheduled = persistScheduled(categoryId, IN_ONE_HOUR, live -> { });
+        var unscheduled = persistScheduled(categoryId, null, live -> { });
+        var started = persistScheduled(categoryId, IN_ONE_HOUR, Live::start);
+        var cancelled = persistScheduled(categoryId, IN_ONE_HOUR, Live::cancel);
+        flushAndClear();
+
+        var all = repository.findByStatusAndScheduledAtGreaterThanEqual(
+                LiveStatus.SCHEDULED, CUTOFF, PageRequest.of(0, 100));
+        var byCategory = repository.findByStatusAndCategoryIdAndScheduledAtGreaterThanEqual(
+                LiveStatus.SCHEDULED, categoryId, CUTOFF, PageRequest.of(0, 100));
+        var counts = repository.countUpcomingGroupedByCategory(CUTOFF);
+
+        assertThat(all.getContent()).extracting(Live::getId)
+                .contains(scheduled).doesNotContain(unscheduled, started, cancelled);
+        assertThat(byCategory.getContent()).extracting(Live::getId).containsExactly(scheduled);
+        assertThat(counts).extracting(r -> r[0], r -> ((Number) r[1]).longValue())
+                .containsExactly(tuple(categoryId, 1L));
     }
 
     private void persist(UUID categoryId, Consumer<Live> transition) {
         persistScheduled(categoryId, null, transition);
     }
 
-    private void persistScheduled(UUID categoryId, Instant scheduledAt, Consumer<Live> transition) {
+    private UUID persistScheduled(UUID categoryId, Instant scheduledAt, Consumer<Live> transition) {
         var live = Live.create(sellerId, "Live", null, scheduledAt, 60, categoryId);
         transition.accept(live);
         entityManager.persist(live);
+        return live.getId();
     }
 
     private void flushAndClear() {

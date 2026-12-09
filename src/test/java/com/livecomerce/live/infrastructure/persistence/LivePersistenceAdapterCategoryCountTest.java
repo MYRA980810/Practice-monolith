@@ -8,6 +8,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -19,6 +20,8 @@ class LivePersistenceAdapterCategoryCountTest {
 
     @Mock LiveJpaRepository repository;
     @InjectMocks LivePersistenceAdapter adapter;
+
+    private static final Instant CUTOFF = Instant.parse("2026-12-08T11:45:00Z");
 
     @Test
     void countByStatusGroupedByCategory_mapsRowsPreservingOrder() {
@@ -47,10 +50,10 @@ class LivePersistenceAdapterCategoryCountTest {
         var cat1 = UUID.randomUUID();
         var cat2 = UUID.randomUUID();
 
-        when(repository.countUpcomingGroupedByCategory())
+        when(repository.countUpcomingGroupedByCategory(CUTOFF))
                 .thenReturn(List.of(new Object[]{cat1, 2L}, new Object[]{cat2, 1L}));
 
-        var result = adapter.countUpcomingGroupedByCategory();
+        var result = adapter.countUpcomingGroupedByCategory(CUTOFF);
 
         assertThat(result).containsExactly(
                 new CategoryLiveCount(cat1, 2L),
@@ -59,8 +62,8 @@ class LivePersistenceAdapterCategoryCountTest {
 
     @Test
     void countUpcomingGroupedByCategory_returnsEmptyWhenNoRows() {
-        when(repository.countUpcomingGroupedByCategory()).thenReturn(List.of());
+        when(repository.countUpcomingGroupedByCategory(CUTOFF)).thenReturn(List.of());
 
-        assertThat(adapter.countUpcomingGroupedByCategory()).isEmpty();
+        assertThat(adapter.countUpcomingGroupedByCategory(CUTOFF)).isEmpty();
     }
 }

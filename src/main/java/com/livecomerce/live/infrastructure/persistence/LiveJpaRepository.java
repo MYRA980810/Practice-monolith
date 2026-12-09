@@ -63,11 +63,13 @@ interface LiveJpaRepository extends JpaRepository<Live, UUID> {
 
     Page<Live> findByStatus(LiveStatus status, Pageable pageable);
 
-    Page<Live> findByStatusAndScheduledAtIsNotNull(LiveStatus status, Pageable pageable);
+    /** {@code scheduledAt >= cutoff} also excludes lives without a scheduled date. */
+    Page<Live> findByStatusAndScheduledAtGreaterThanEqual(LiveStatus status, Instant cutoff, Pageable pageable);
 
     Page<Live> findByStatusAndCategoryId(LiveStatus status, UUID categoryId, Pageable pageable);
 
-    Page<Live> findByStatusAndCategoryIdAndScheduledAtIsNotNull(LiveStatus status, UUID categoryId, Pageable pageable);
+    Page<Live> findByStatusAndCategoryIdAndScheduledAtGreaterThanEqual(
+            LiveStatus status, UUID categoryId, Instant cutoff, Pageable pageable);
 
     List<Live> findByStatusAndStreamEndedAtLessThanEqual(LiveStatus status, Instant cutoff);
 
@@ -79,11 +81,11 @@ interface LiveJpaRepository extends JpaRepository<Live, UUID> {
 
     /**
      * Rows of {@code [categoryId, count]} using the same filter as the upcoming feed
-     * (SCHEDULED with a {@code scheduledAt}); uncategorized lives excluded, busiest category first.
+     * (SCHEDULED with {@code scheduledAt >= cutoff}); uncategorized lives excluded, busiest category first.
      */
     @Query("SELECT l.categoryId, COUNT(l) FROM Live l " +
            "WHERE l.status = com.livecomerce.live.domain.LiveStatus.SCHEDULED " +
-           "AND l.scheduledAt IS NOT NULL AND l.categoryId IS NOT NULL " +
+           "AND l.scheduledAt >= :cutoff AND l.categoryId IS NOT NULL " +
            "GROUP BY l.categoryId ORDER BY COUNT(l) DESC, l.categoryId ASC")
-    List<Object[]> countUpcomingGroupedByCategory();
+    List<Object[]> countUpcomingGroupedByCategory(@Param("cutoff") Instant cutoff);
 }

@@ -89,6 +89,7 @@ class LiveControllerTest {
     @MockitoBean CancelLiveUseCase cancelLiveUseCase;
     @MockitoBean ChangeLiveCategoryUseCase changeLiveCategoryUseCase;
     @MockitoBean RecordViewerHeartbeatUseCase recordViewerHeartbeatUseCase;
+    @MockitoBean ListUpcomingLivesUseCase listUpcomingLivesUseCase;
     @MockitoBean LoadLivePort loadLivePort;
     @MockitoBean LiveFeedPort liveFeedPort;
     @MockitoBean ViewerCountPort viewerCountPort;
@@ -472,7 +473,7 @@ class LiveControllerTest {
     @Test
     void listUpcomingLives_whenEmpty_returns200EmptyPage() throws Exception {
         asBuyer();
-        when(loadLivePort.loadUpcoming(any()))
+        when(listUpcomingLivesUseCase.listUpcoming(any()))
                 .thenReturn(new PageImpl<>(List.of()));
 
         mvc.perform(get("/api/lives/upcoming"))
@@ -486,7 +487,7 @@ class LiveControllerTest {
     void listUpcomingLives_onlyQueriesUpcoming_notSellerOrStoreScoped() throws Exception {
         asBuyer();
         var live = buildScheduledLive(java.time.Instant.now().plusSeconds(3600));
-        when(loadLivePort.loadUpcoming(any()))
+        when(listUpcomingLivesUseCase.listUpcoming(any()))
                 .thenReturn(new PageImpl<>(List.of(live)));
 
         mvc.perform(get("/api/lives/upcoming"))
@@ -500,7 +501,7 @@ class LiveControllerTest {
     @Test
     void listUpcomingLives_respectsPaginationDefaults() throws Exception {
         asBuyer();
-        when(loadLivePort.loadUpcoming(
+        when(listUpcomingLivesUseCase.listUpcoming(
                 eq(PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "scheduledAt")))))
                 .thenReturn(new PageImpl<>(List.of()));
 
@@ -512,7 +513,7 @@ class LiveControllerTest {
     void listUpcomingLives_withNullThumbnail_doesNotThrow() throws Exception {
         asBuyer();
         var live = buildScheduledLive(java.time.Instant.now().plusSeconds(3600));
-        when(loadLivePort.loadUpcoming(any()))
+        when(listUpcomingLivesUseCase.listUpcoming(any()))
                 .thenReturn(new PageImpl<>(List.of(live)));
 
         mvc.perform(get("/api/lives/upcoming"))
@@ -526,7 +527,7 @@ class LiveControllerTest {
         asBuyer();
         var live = buildScheduledLive(java.time.Instant.now().plusSeconds(3600));
         live.setStreamToken("agora-rtc-token");
-        when(loadLivePort.loadUpcoming(any()))
+        when(listUpcomingLivesUseCase.listUpcoming(any()))
                 .thenReturn(new PageImpl<>(List.of(live)));
 
         mvc.perform(get("/api/lives/upcoming"))
@@ -578,7 +579,7 @@ class LiveControllerTest {
     void listUpcomingLives_resolvesSellerNameFromUserDisplayName() throws Exception {
         asBuyer();
         var live = buildScheduledLive(java.time.Instant.now().plusSeconds(3600));
-        when(loadLivePort.loadUpcoming(any())).thenReturn(new PageImpl<>(List.of(live)));
+        when(listUpcomingLivesUseCase.listUpcoming(any())).thenReturn(new PageImpl<>(List.of(live)));
         when(loadSellerCardsPort.loadCards(Set.of(SELLER_ID)))
                 .thenReturn(Map.of(SELLER_ID, new SellerCard("Jane Doe", null)));
 
@@ -625,7 +626,7 @@ class LiveControllerTest {
         var withAvatar = buildScheduledLive(java.time.Instant.now().plusSeconds(3600));
         var withoutAvatar = Live.create(otherSeller, "Other", null,
                 java.time.Instant.now().plusSeconds(7200), 60, null);
-        when(loadLivePort.loadUpcoming(any())).thenReturn(new PageImpl<>(List.of(withAvatar, withoutAvatar)));
+        when(listUpcomingLivesUseCase.listUpcoming(any())).thenReturn(new PageImpl<>(List.of(withAvatar, withoutAvatar)));
         when(loadSellerCardsPort.loadCards(Set.of(SELLER_ID, otherSeller)))
                 .thenReturn(Map.of(SELLER_ID, new SellerCard("Jane Doe", "https://cdn/jane.png")));
 
@@ -658,7 +659,7 @@ class LiveControllerTest {
     void listUpcomingLives_whenSellerCardLookupFails_still200_withNamesAndNullAvatars() throws Exception {
         asBuyer();
         var live = buildScheduledLive(java.time.Instant.now().plusSeconds(3600));
-        when(loadLivePort.loadUpcoming(any())).thenReturn(new PageImpl<>(List.of(live)));
+        when(listUpcomingLivesUseCase.listUpcoming(any())).thenReturn(new PageImpl<>(List.of(live)));
         when(loadSellerCardsPort.loadCards(any())).thenThrow(new IllegalStateException("avatar boom"));
         when(loadSellerNamesPort.loadNames(Set.of(SELLER_ID))).thenReturn(Map.of(SELLER_ID, "Jane Doe"));
 
@@ -802,7 +803,7 @@ class LiveControllerTest {
     void countUpcomingLivesByCategory_returnsCountsInPortOrder() throws Exception {
         asBuyer();
         var otherCategoryId = UUID.randomUUID();
-        when(loadLivePort.countUpcomingGroupedByCategory()).thenReturn(List.of(
+        when(listUpcomingLivesUseCase.countUpcomingByCategory()).thenReturn(List.of(
                 new LoadLivePort.CategoryLiveCount(CATEGORY_ID, 4L),
                 new LoadLivePort.CategoryLiveCount(otherCategoryId, 2L)));
 
@@ -814,14 +815,14 @@ class LiveControllerTest {
                 .andExpect(jsonPath("$[1].categoryId").value(otherCategoryId.toString()))
                 .andExpect(jsonPath("$[1].count").value(2));
 
-        verify(loadLivePort).countUpcomingGroupedByCategory();
+        verify(listUpcomingLivesUseCase).countUpcomingByCategory();
         verify(loadLivePort, never()).countByStatusGroupedByCategory(any());
     }
 
     @Test
     void countUpcomingLivesByCategory_withNoUpcomingLives_returnsEmptyArray() throws Exception {
         asBuyer();
-        when(loadLivePort.countUpcomingGroupedByCategory()).thenReturn(List.of());
+        when(listUpcomingLivesUseCase.countUpcomingByCategory()).thenReturn(List.of());
 
         mvc.perform(get("/api/lives/upcoming/category-counts"))
                 .andExpect(status().isOk())
@@ -832,7 +833,7 @@ class LiveControllerTest {
     void listUpcomingLives_withCategoryId_queriesUpcomingByCategory() throws Exception {
         asBuyer();
         var live = buildLiveWithCategory(CATEGORY_ID, java.time.Instant.now().plusSeconds(3600));
-        when(loadLivePort.loadUpcomingByCategory(
+        when(listUpcomingLivesUseCase.listUpcomingByCategory(
                 eq(CATEGORY_ID),
                 eq(PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "scheduledAt")))))
                 .thenReturn(new PageImpl<>(List.of(live)));
@@ -841,18 +842,18 @@ class LiveControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].categoryId").value(CATEGORY_ID.toString()));
 
-        verify(loadLivePort, never()).loadUpcoming(any());
+        verify(listUpcomingLivesUseCase, never()).listUpcoming(any());
     }
 
     @Test
     void listUpcomingLives_withoutCategoryId_usesUnfilteredQuery() throws Exception {
         asBuyer();
-        when(loadLivePort.loadUpcoming(any())).thenReturn(new PageImpl<>(List.of()));
+        when(listUpcomingLivesUseCase.listUpcoming(any())).thenReturn(new PageImpl<>(List.of()));
 
         mvc.perform(get("/api/lives/upcoming"))
                 .andExpect(status().isOk());
 
-        verify(loadLivePort, never()).loadUpcomingByCategory(any(), any());
+        verify(listUpcomingLivesUseCase, never()).listUpcomingByCategory(any(), any());
     }
 
     @Test
