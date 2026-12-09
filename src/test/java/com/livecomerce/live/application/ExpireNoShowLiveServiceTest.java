@@ -37,6 +37,7 @@ class ExpireNoShowLiveServiceTest {
     @Mock LoadLiveSubscriptionPort  loadLiveSubscriptionPort;
     @Mock SaveLiveSubscriptionPort  saveLiveSubscriptionPort;
     @Mock ApplicationEventPublisher eventPublisher;
+    @Mock ScheduledLiveNoShowPolicy noShowPolicy;
 
     private ExpireNoShowLiveService sut;
     private Live live;
@@ -44,7 +45,7 @@ class ExpireNoShowLiveServiceTest {
     @BeforeEach
     void setUp() {
         sut = new ExpireNoShowLiveService(saveLivePort, loadLiveSubscriptionPort, saveLiveSubscriptionPort,
-                eventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
+                eventPublisher, noShowPolicy, Clock.fixed(NOW, ZoneOffset.UTC));
         live = Live.create(SELLER_ID, "Morning Show", null, CUTOFF.minusSeconds(60), 60);
     }
 
@@ -59,10 +60,23 @@ class ExpireNoShowLiveServiceTest {
     }
 
     @Test
+    void expire_staleLive_cancelsSilently_deletesSubscriptionsWithoutPublishing() {
+        when(saveLivePort.markNoShowIfStillScheduled(live.getId(), CUTOFF, NOW)).thenReturn(true);
+        when(noShowPolicy.isStale(live.getScheduledAt())).thenReturn(true);
+
+        var expired = sut.expire(live, CUTOFF);
+
+        assertThat(expired).isTrue();
+        verify(saveLiveSubscriptionPort).deleteAllByLiveId(live.getId());
+        verifyNoInteractions(eventPublisher, loadLiveSubscriptionPort);
+    }
+
+    @Test
     void expire_whenTransitioned_publishesNoShowCancellationAndDeletesSubscriptions() {
         var subscriber1 = UUID.randomUUID();
         var subscriber2 = UUID.randomUUID();
         when(saveLivePort.markNoShowIfStillScheduled(live.getId(), CUTOFF, NOW)).thenReturn(true);
+        when(noShowPolicy.isStale(live.getScheduledAt())).thenReturn(false);
         when(loadLiveSubscriptionPort.loadSubscriberIdsByLiveId(live.getId()))
                 .thenReturn(List.of(subscriber1, subscriber2));
 
@@ -85,6 +99,7 @@ class ExpireNoShowLiveServiceTest {
     @Test
     void expire_withNoSubscribers_stillPublishesSoTheSellerIsNotified() {
         when(saveLivePort.markNoShowIfStillScheduled(live.getId(), CUTOFF, NOW)).thenReturn(true);
+        when(noShowPolicy.isStale(live.getScheduledAt())).thenReturn(false);
         when(loadLiveSubscriptionPort.loadSubscriberIdsByLiveId(live.getId())).thenReturn(List.of());
 
         sut.expire(live, CUTOFF);

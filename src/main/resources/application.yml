@@ -196,6 +196,8 @@ live:
     no-show-grace-minutes: ${LIVE_SCHEDULED_NO_SHOW_GRACE_MINUTES:15}
     # How often the job cancelling overdue SCHEDULED lives as NO_SHOW runs.
     no-show-check-ms: ${LIVE_SCHEDULED_NO_SHOW_CHECK_MS:60000}
+    # No-shows scheduled more than this many hours ago are cancelled without notifying anyone.
+    no-show-silent-after-hours: ${LIVE_SCHEDULED_NO_SHOW_SILENT_AFTER_HOURS:24}
   feed:
     agora:
       # Legacy Agora RTM "lives-feed" broadcast (LiveFeedBroadcastListener). Superseded by the
