@@ -82,7 +82,7 @@ class SellerDirectoryLiveListenerTest {
 
     @Test
     void liveCancelledWhileLive_syncsTheSeller() {
-        listener.on(new LiveCancelledEvent(liveId, sellerId, "Live", List.of(), true, now));
+        listener.on(new LiveCancelledEvent(liveId, sellerId, "Live", List.of(), true, now, false));
 
         verify(sellerDirectoryApi).syncLive(sellerId);
     }
@@ -90,7 +90,7 @@ class SellerDirectoryLiveListenerTest {
     @Test
     void liveCancelledWhileScheduled_changesNothing() {
         // A SCHEDULED live was never the seller's active live.
-        listener.on(new LiveCancelledEvent(liveId, sellerId, "Live", List.of(), false, now));
+        listener.on(new LiveCancelledEvent(liveId, sellerId, "Live", List.of(), false, now, false));
 
         verifyNoInteractions(sellerDirectoryApi);
     }

@@ -10,7 +10,9 @@ import java.util.UUID;
  * {@link LiveStartedEvent} must clear it just like on {@link LiveEndedEvent}.
  * {@code occurredAt} is the live's own cancellation timestamp (its {@code
  * updatedAt}), not publish time, so it can be ordered against the matching
- * {@link LiveStartedEvent}.
+ * {@link LiveStartedEvent}. {@code noShow} is {@code true} when the system cancelled a SCHEDULED
+ * live its seller never started within the no-show grace window (always with {@code wasLive}
+ * {@code false}), and {@code false} when the seller cancelled it.
  */
 public record LiveCancelledEvent(
         UUID liveId,
@@ -18,5 +20,6 @@ public record LiveCancelledEvent(
         String title,
         List<UUID> subscriberIds,
         boolean wasLive,
-        Instant occurredAt
+        Instant occurredAt,
+        boolean noShow
 ) {}

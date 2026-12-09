@@ -63,13 +63,13 @@ class LiveFeedEventListenerTest {
 
     @Test
     void onCancelled_whileLive_syncsLive() {
-        sut.on(new LiveCancelledEvent(LIVE_ID, SELLER_ID, "t", List.of(), true, NOW));
+        sut.on(new LiveCancelledEvent(LIVE_ID, SELLER_ID, "t", List.of(), true, NOW, false));
         verify(liveFeedSyncService).sync(LIVE_ID);
     }
 
     @Test
     void onCancelled_whileScheduled_isIgnored() {
-        sut.on(new LiveCancelledEvent(LIVE_ID, SELLER_ID, "t", List.of(), false, NOW));
+        sut.on(new LiveCancelledEvent(LIVE_ID, SELLER_ID, "t", List.of(), false, NOW, false));
         verifyNoInteractions(liveFeedSyncService);
     }
 

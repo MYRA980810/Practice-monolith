@@ -1,7 +1,9 @@
 package com.livecomerce.live.infrastructure.scheduler;
 
 import com.livecomerce.live.application.EndLiveService;
+import com.livecomerce.live.application.ExpireNoShowLiveService;
 import com.livecomerce.live.application.LiveFeedSyncService;
+import com.livecomerce.live.application.ScheduledLiveNoShowPolicy;
 import com.livecomerce.live.application.port.out.LiveFeedPort;
 import com.livecomerce.live.application.port.out.LoadLivePort;
 import com.livecomerce.shared.infrastructure.config.SchedulingConfig;
@@ -25,13 +27,17 @@ import static org.mockito.Mockito.mock;
 class LiveJobsSchedulingTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withPropertyValues("live.stale-check-ms=3600000", "live.feed.reconcile-ms=3600000")
+            .withPropertyValues("live.stale-check-ms=3600000", "live.feed.reconcile-ms=3600000",
+                    "live.scheduled.no-show-check-ms=3600000")
             .withBean(LoadLivePort.class, () -> mock(LoadLivePort.class))
             .withBean(EndLiveService.class, () -> mock(EndLiveService.class))
             .withBean(LiveFeedSyncService.class, () -> mock(LiveFeedSyncService.class))
             .withBean(LiveFeedPort.class, () -> mock(LiveFeedPort.class))
             .withBean(StaleLiveReconciliationJob.class)
-            .withBean(LiveFeedReconciliationJob.class);
+            .withBean(ScheduledLiveNoShowPolicy.class, () -> mock(ScheduledLiveNoShowPolicy.class))
+            .withBean(ExpireNoShowLiveService.class, () -> mock(ExpireNoShowLiveService.class))
+            .withBean(LiveFeedReconciliationJob.class)
+            .withBean(NoShowLiveExpirationJob.class);
 
     @Test
     void sharedSchedulingConfig_registersTheLiveReconciliationJobs() {
@@ -42,7 +48,8 @@ class LiveJobsSchedulingTest {
                     .contains(
                             "StaleLiveReconciliationJob.closeStaleLives",
                             "StaleLiveReconciliationJob.closeStaleReconnectingLives",
-                            "LiveFeedReconciliationJob.reconcileSnapshot");
+                            "LiveFeedReconciliationJob.reconcileSnapshot",
+                            "NoShowLiveExpirationJob.expireNoShows");
         });
     }
 

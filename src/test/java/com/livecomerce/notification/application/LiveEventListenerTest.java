@@ -81,7 +81,7 @@ class LiveEventListenerTest {
     void onLiveCancelled_withSubscribers_savesNotificationsAndSendsPeerMessages() {
         var subscriber1 = UUID.randomUUID();
         var event = new LiveCancelledEvent(
-                LIVE_ID, UUID.randomUUID(), "My Show", List.of(subscriber1), false, Instant.now());
+                LIVE_ID, UUID.randomUUID(), "My Show", List.of(subscriber1), false, Instant.now(), false);
         when(saveNotificationPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         sut.on(event);
@@ -99,7 +99,7 @@ class LiveEventListenerTest {
     @Test
     void onLiveCancelled_withNoSubscribers_doesNothing() {
         var event = new LiveCancelledEvent(
-                LIVE_ID, UUID.randomUUID(), "Empty", List.of(), false, Instant.now());
+                LIVE_ID, UUID.randomUUID(), "Empty", List.of(), false, Instant.now(), false);
 
         sut.on(event);
 

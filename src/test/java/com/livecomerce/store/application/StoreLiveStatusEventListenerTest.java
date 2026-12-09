@@ -91,7 +91,7 @@ class StoreLiveStatusEventListenerTest {
         var liveId = UUID.randomUUID();
         var occurredAt = Instant.now();
 
-        listener.on(new LiveCancelledEvent(liveId, sellerId, "Title", List.of(), true, occurredAt));
+        listener.on(new LiveCancelledEvent(liveId, sellerId, "Title", List.of(), true, occurredAt, false));
 
         verify(saveStoreLiveStatusPort).markEnded(storeId, liveId, occurredAt);
     }
@@ -100,7 +100,7 @@ class StoreLiveStatusEventListenerTest {
     void onLiveCancelledEvent_whenNotLive_doesNothing() {
         // A SCHEDULED live never marked the store live, so there is nothing to clear.
         listener.on(new LiveCancelledEvent(UUID.randomUUID(), UUID.randomUUID(),
-                "Title", List.of(), false, Instant.now()));
+                "Title", List.of(), false, Instant.now(), false));
 
         verifyNoInteractions(loadStorePort, saveStoreLiveStatusPort);
     }
@@ -111,7 +111,7 @@ class StoreLiveStatusEventListenerTest {
         when(loadStorePort.loadByUserId(sellerId)).thenReturn(Optional.empty());
 
         listener.on(new LiveCancelledEvent(UUID.randomUUID(), sellerId,
-                "Title", List.of(), true, Instant.now()));
+                "Title", List.of(), true, Instant.now(), false));
 
         verify(saveStoreLiveStatusPort, never()).markEnded(any(), any(), any());
     }

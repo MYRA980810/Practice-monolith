@@ -194,6 +194,8 @@ live:
   scheduled:
     # A SCHEDULED live leaves Upcoming once its scheduledAt is more than this many minutes past.
     no-show-grace-minutes: ${LIVE_SCHEDULED_NO_SHOW_GRACE_MINUTES:15}
+    # How often the job cancelling overdue SCHEDULED lives as NO_SHOW runs.
+    no-show-check-ms: ${LIVE_SCHEDULED_NO_SHOW_CHECK_MS:60000}
   feed:
     agora:
       # Legacy Agora RTM "lives-feed" broadcast (LiveFeedBroadcastListener). Superseded by the
