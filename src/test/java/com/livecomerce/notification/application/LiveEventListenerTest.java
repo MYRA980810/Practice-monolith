@@ -97,6 +97,73 @@ class LiveEventListenerTest {
     }
 
     @Test
+    @SuppressWarnings("null")
+    void onLiveCancelled_bySeller_buyerPayloadCarriesSellerReasonAndSellerIsNotNotified() {
+        var sellerId    = UUID.randomUUID();
+        var subscriber1 = UUID.randomUUID();
+        var event = new LiveCancelledEvent(
+                LIVE_ID, sellerId, "My Show", List.of(subscriber1), false, Instant.now(), false);
+        when(saveNotificationPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        sut.on(event);
+
+        var captor = ArgumentCaptor.forClass(Notification.class);
+        verify(saveNotificationPort).save(captor.capture());
+        assertThat(captor.getValue().getUserId()).isEqualTo(subscriber1);
+        assertThat(captor.getValue().getPayload())
+                .containsEntry("type", "live-cancelled")
+                .containsEntry("reason", "SELLER");
+        verify(sendRtmPeerMessagePort, never()).sendPeerMessage(eq(sellerId.toString()), anyString());
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    void onLiveCancelled_noShow_notifiesSellerAndBuyersWithNoShowReason() {
+        var sellerId    = UUID.randomUUID();
+        var subscriber1 = UUID.randomUUID();
+        var event = new LiveCancelledEvent(
+                LIVE_ID, sellerId, "My Show", List.of(subscriber1), false, Instant.now(), true);
+        when(saveNotificationPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        sut.on(event);
+
+        var captor = ArgumentCaptor.forClass(Notification.class);
+        verify(saveNotificationPort, times(2)).save(captor.capture());
+        var seller = captor.getAllValues().get(0);
+        assertThat(seller.getUserId()).isEqualTo(sellerId);
+        assertThat(seller.getType()).isEqualTo("live-no-show");
+        assertThat(seller.getLiveId()).isEqualTo(LIVE_ID);
+        assertThat(seller.getPayload())
+                .containsEntry("type", "live-no-show")
+                .containsEntry("liveId", LIVE_ID.toString())
+                .containsEntry("title", "My Show");
+        var buyer = captor.getAllValues().get(1);
+        assertThat(buyer.getUserId()).isEqualTo(subscriber1);
+        assertThat(buyer.getType()).isEqualTo("live-cancelled");
+        assertThat(buyer.getPayload()).containsEntry("reason", "NO_SHOW");
+
+        verify(sendRtmPeerMessagePort).sendPeerMessage(eq(sellerId.toString()), anyString());
+        verify(sendRtmPeerMessagePort).sendPeerMessage(eq(subscriber1.toString()), anyString());
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    void onLiveCancelled_noShowWithNoSubscribers_stillNotifiesSeller() {
+        var sellerId = UUID.randomUUID();
+        var event = new LiveCancelledEvent(
+                LIVE_ID, sellerId, "Lonely Show", List.of(), false, Instant.now(), true);
+        when(saveNotificationPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        sut.on(event);
+
+        var captor = ArgumentCaptor.forClass(Notification.class);
+        verify(saveNotificationPort).save(captor.capture());
+        assertThat(captor.getValue().getUserId()).isEqualTo(sellerId);
+        assertThat(captor.getValue().getType()).isEqualTo("live-no-show");
+        verify(sendRtmPeerMessagePort).sendPeerMessage(eq(sellerId.toString()), anyString());
+    }
+
+    @Test
     void onLiveCancelled_withNoSubscribers_doesNothing() {
         var event = new LiveCancelledEvent(
                 LIVE_ID, UUID.randomUUID(), "Empty", List.of(), false, Instant.now(), false);
