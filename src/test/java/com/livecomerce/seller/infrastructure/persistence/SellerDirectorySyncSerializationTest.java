@@ -6,11 +6,10 @@ import com.livecomerce.seller.LoadSellerDirectoryIdentityPort.SellerDirectoryIde
 import com.livecomerce.seller.LoadSellerRatingPort;
 import com.livecomerce.seller.LoadSellerRatingPort.SellerRating;
 import com.livecomerce.seller.application.SellerDirectoryService;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -38,8 +37,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * the per-seller lock, a sync that read "no active live" before a new live started could commit
  * after the sync that read the new live, leaving the seller shown as not live (or the reverse).
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @Import({SellerDirectoryPersistenceAdapter.class, SellerDirectoryService.class,
         SellerDirectorySyncSerializationTest.Sources.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)

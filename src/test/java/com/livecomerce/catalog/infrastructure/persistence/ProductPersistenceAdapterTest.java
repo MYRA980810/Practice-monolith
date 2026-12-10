@@ -3,11 +3,10 @@ package com.livecomerce.catalog.infrastructure.persistence;
 import com.livecomerce.catalog.application.port.in.ProductFilter;
 import com.livecomerce.catalog.domain.OptionType;
 import com.livecomerce.catalog.domain.Product;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,8 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * must exclude paused products just like the no-categoryId sibling path
  * ({@code findByStoreIdActiveWithDetails}) already does.
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @Import(ProductPersistenceAdapter.class)
 class ProductPersistenceAdapterTest {
 
@@ -79,7 +77,7 @@ class ProductPersistenceAdapterTest {
 
         var filter = new ProductFilter(null, null, null, null);
         // No categoryId means the query is intentionally unscoped across the whole
-        // catalog, so the shared dev database may hold unrelated leftover rows.
+        // catalog, so the shared test database may hold rows from other test classes.
         // RECENTLY_ADDED sort puts these just-created products first; assert
         // presence (not exclusivity) and use a generous page size as margin.
         var page = adapter.browsePublic(filter, PageRequest.of(0, 50));

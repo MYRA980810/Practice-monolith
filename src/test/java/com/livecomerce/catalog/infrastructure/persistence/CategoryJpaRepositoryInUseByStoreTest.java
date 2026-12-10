@@ -2,11 +2,10 @@ package com.livecomerce.catalog.infrastructure.persistence;
 
 import com.livecomerce.catalog.domain.Category;
 import com.livecomerce.catalog.domain.Product;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
@@ -21,8 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * category tabs derived from this query must follow the same rule.
  * Default {@code @DataJpaTest} transactional rollback leaves no committed rows.
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @SuppressWarnings("null")
 class CategoryJpaRepositoryInUseByStoreTest {
 

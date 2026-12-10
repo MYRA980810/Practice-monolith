@@ -1,11 +1,10 @@
 package com.livecomerce.catalog.infrastructure.persistence;
 
 import com.livecomerce.catalog.domain.Product;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
@@ -21,8 +20,7 @@ import static org.assertj.core.api.Assertions.tuple;
  * mocks the repository, so the query's filters can only be verified here.
  * Default {@code @DataJpaTest} transactional rollback leaves no committed rows.
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 class ProductJpaRepositoryStoreCategoryCountTest {
 
     @Autowired ProductJpaRepository repository;

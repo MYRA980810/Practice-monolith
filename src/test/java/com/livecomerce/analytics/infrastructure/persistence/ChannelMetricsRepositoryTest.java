@@ -1,9 +1,8 @@
 package com.livecomerce.analytics.infrastructure.persistence;
 
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
@@ -14,15 +13,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Exercises {@link ChannelMetricsRepository#findLivePerformances} against a
- * real PostgreSQL instance (via {@code docker-compose}, Flyway-migrated) —
+ * real PostgreSQL instance (the shared Testcontainer, Flyway-migrated) —
  * a fan-out bug caused by two independent LEFT JOINs off the same parent
  * (order_items and live_products both joined to lives) cannot be verified
  * with mocks, only with real SQL execution. Each test runs inside a rolled
- * back transaction ({@code @DataJpaTest} default), so no dev data is left
+ * back transaction ({@code @DataJpaTest} default), so no data is left
  * behind.
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 class ChannelMetricsRepositoryTest {
 
     @Autowired ChannelMetricsRepository repository;

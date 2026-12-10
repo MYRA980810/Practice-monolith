@@ -2,12 +2,11 @@ package com.livecomerce.live.infrastructure.persistence;
 
 import com.livecomerce.live.domain.Live;
 import com.livecomerce.live.domain.LiveChatMessage;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -22,8 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * without failing the surrounding transaction.
  * Default {@code @DataJpaTest} rollback leaves no committed rows.
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @Import(LiveChatMessagePersistenceAdapter.class)
 class LiveChatMessageDedupeTest {
 

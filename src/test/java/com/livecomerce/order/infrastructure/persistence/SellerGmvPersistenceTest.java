@@ -1,11 +1,10 @@
 package com.livecomerce.order.infrastructure.persistence;
 
 import com.livecomerce.order.domain.SalesChannel;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,8 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * schema. Rows are seeded through JDBC (see {@link OrderSellerPersistenceTest} for why) and rolled
  * back after each test.
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @Import({SellerGmvPersistenceAdapter.class, OrderPersistenceAdapter.class})
 class SellerGmvPersistenceTest {
 

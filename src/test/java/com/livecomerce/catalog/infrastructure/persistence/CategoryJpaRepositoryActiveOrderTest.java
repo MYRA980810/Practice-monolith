@@ -2,10 +2,9 @@ package com.livecomerce.catalog.infrastructure.persistence;
 
 import com.livecomerce.catalog.domain.Category;
 import com.livecomerce.catalog.domain.CategoryStatus;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.List;
@@ -20,8 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * and the V16 seeds) rather than on the exact full list.
  * Default {@code @DataJpaTest} transactional rollback leaves no committed rows.
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 class CategoryJpaRepositoryActiveOrderTest {
 
     private static final List<String> FEATURED_SEEDS = List.of(
