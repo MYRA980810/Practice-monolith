@@ -161,6 +161,22 @@ class LiveTest {
     }
 
     @Test
+    void create_hasNoCancellationReason() {
+        var live = Live.create(SELLER_ID, "My Live", null, null, 60);
+
+        assertThat(live.getCancellationReason()).isNull();
+    }
+
+    @Test
+    void cancel_recordsSellerAsCancellationReason() {
+        var live = Live.create(SELLER_ID, "My Live", null, null, 60);
+
+        live.cancel();
+
+        assertThat(live.getCancellationReason()).isEqualTo(CancellationReason.SELLER);
+    }
+
+    @Test
     void cancel_fromLive_transitionsToCancelled() {
         var live = Live.create(SELLER_ID, "My Live", null, null, 60);
         live.start();

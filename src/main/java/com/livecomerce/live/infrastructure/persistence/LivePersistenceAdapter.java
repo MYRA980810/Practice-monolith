@@ -2,15 +2,18 @@ package com.livecomerce.live.infrastructure.persistence;
 
 import com.livecomerce.live.application.port.out.LoadLivePort;
 import com.livecomerce.live.application.port.out.SaveLivePort;
+import com.livecomerce.live.domain.CancellationReason;
 import com.livecomerce.live.domain.Live;
 import com.livecomerce.live.domain.LiveStatus;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,6 +28,12 @@ class LivePersistenceAdapter implements SaveLivePort, LoadLivePort {
     @SuppressWarnings("null")
     public Live save(Live live) {
         return repository.save(live);
+    }
+
+    @Override
+    public boolean markNoShowIfStillScheduled(UUID liveId, Instant cutoff, Instant now) {
+        return repository.markNoShowIfStillScheduled(liveId, cutoff, now.atOffset(ZoneOffset.UTC),
+                LiveStatus.SCHEDULED, LiveStatus.CANCELLED, CancellationReason.NO_SHOW) == 1;
     }
 
     @Override
@@ -79,6 +88,12 @@ class LivePersistenceAdapter implements SaveLivePort, LoadLivePort {
     @Override
     public Page<Live> loadUpcoming(Instant cutoff, Pageable pageable) {
         return repository.findByStatusAndScheduledAtGreaterThanEqual(LiveStatus.SCHEDULED, cutoff, pageable);
+    }
+
+    @Override
+    public List<Live> loadOverdueScheduled(Instant cutoff, int limit) {
+        return repository.findByStatusAndScheduledAtLessThanOrderByScheduledAtAsc(
+                LiveStatus.SCHEDULED, cutoff, Limit.of(limit));
     }
 
     @Override

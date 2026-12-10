@@ -45,6 +45,12 @@ public interface LoadLivePort {
      */
     Page<Live> loadUpcoming(Instant cutoff, Pageable pageable);
 
+    /**
+     * Up to {@code limit} SCHEDULED lives whose {@code scheduledAt} is strictly before {@code cutoff}
+     * (the complement of {@link #loadUpcoming}), oldest {@code scheduledAt} first.
+     */
+    List<Live> loadOverdueScheduled(Instant cutoff, int limit);
+
     /** Same as {@link #loadByStatus} but restricted to one category; uncategorized lives are excluded. */
     Page<Live> loadByStatusAndCategory(LiveStatus status, UUID categoryId, Pageable pageable);
 

@@ -1,14 +1,18 @@
 package com.livecomerce.live.infrastructure.persistence;
 
+import com.livecomerce.live.domain.CancellationReason;
 import com.livecomerce.live.domain.Live;
 import com.livecomerce.live.domain.LiveStatus;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -65,6 +69,24 @@ interface LiveJpaRepository extends JpaRepository<Live, UUID> {
 
     /** {@code scheduledAt >= cutoff} also excludes lives without a scheduled date. */
     Page<Live> findByStatusAndScheduledAtGreaterThanEqual(LiveStatus status, Instant cutoff, Pageable pageable);
+
+    List<Live> findByStatusAndScheduledAtLessThanOrderByScheduledAtAsc(LiveStatus status, Instant cutoff, Limit limit);
+
+    /**
+     * Conditional SCHEDULED → CANCELLED(NO_SHOW) transition; the WHERE clause makes it race-safe
+     * against a concurrent start/cancel. Bumps {@code version} so a stale in-memory copy of the
+     * live fails its optimistic-lock check instead of overwriting the cancellation.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Live l SET l.status = :cancelled, l.cancellationReason = :reason, " +
+           "l.updatedAt = :now, l.version = l.version + 1 " +
+           "WHERE l.id = :id AND l.status = :scheduled AND l.scheduledAt < :cutoff")
+    int markNoShowIfStillScheduled(@Param("id") UUID id,
+                                   @Param("cutoff") Instant cutoff,
+                                   @Param("now") OffsetDateTime now,
+                                   @Param("scheduled") LiveStatus scheduled,
+                                   @Param("cancelled") LiveStatus cancelled,
+                                   @Param("reason") CancellationReason reason);
 
     Page<Live> findByStatusAndCategoryId(LiveStatus status, UUID categoryId, Pageable pageable);
 

@@ -45,13 +45,23 @@ public class LiveEventListener {
 
     @ApplicationModuleListener
     public void on(LiveCancelledEvent event) {
+        // The seller learns about a no-show expiry even when nobody subscribed to the live.
+        if (event.noShow()) {
+            var sellerPayload = Map.<String, Object>of(
+                    "type",   "live-no-show",
+                    "liveId", event.liveId().toString(),
+                    "title",  event.title()
+            );
+            notifySubscriber(event.sellerId(), "live-no-show", event.liveId(), sellerPayload);
+        }
         if (event.subscriberIds().isEmpty()) {
             return;
         }
         var payload = Map.<String, Object>of(
                 "type",   "live-cancelled",
                 "liveId", event.liveId().toString(),
-                "title",  event.title()
+                "title",  event.title(),
+                "reason", event.noShow() ? "NO_SHOW" : "SELLER"
         );
         for (UUID subscriberId : event.subscriberIds()) {
             notifySubscriber(subscriberId, "live-cancelled", event.liveId(), payload);

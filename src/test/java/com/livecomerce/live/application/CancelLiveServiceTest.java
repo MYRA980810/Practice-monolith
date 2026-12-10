@@ -90,6 +90,7 @@ class CancelLiveServiceTest {
         assertThat(event.sellerId()).isEqualTo(SELLER_ID);
         assertThat(event.occurredAt()).isNotNull();
         assertThat(event.wasLive()).isFalse();
+        assertThat(event.noShow()).isFalse();
         verify(saveLiveSubscriptionPort).deleteAllByLiveId(live.getId());
     }
 

@@ -44,7 +44,7 @@ public class CancelLiveService implements CancelLiveUseCase {
         var subscriberIds = loadLiveSubscriptionPort.loadSubscriberIdsByLiveId(live.getId());
         eventPublisher.publishEvent(new LiveCancelledEvent(
                 saved.getId(), saved.getSellerId(), saved.getTitle(),
-                subscriberIds, wasLive, saved.getUpdatedAt().toInstant()));
+                subscriberIds, wasLive, saved.getUpdatedAt().toInstant(), false));
         saveLiveSubscriptionPort.deleteAllByLiveId(live.getId());
 
         if (wasLive) {

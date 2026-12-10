@@ -81,6 +81,12 @@ public class Live implements Persistable<UUID> {
     @Column(name = "category_id")
     private UUID categoryId;
 
+    /** Set only when {@link #status} is CANCELLED. */
+    @Nullable
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cancellation_reason", length = 20)
+    private CancellationReason cancellationReason;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -181,8 +187,9 @@ public class Live implements Persistable<UUID> {
             throw new InvalidLiveStateException(
                     "Cannot cancel live in status: " + this.status);
         }
-        this.status    = LiveStatus.CANCELLED;
-        this.updatedAt = OffsetDateTime.now();
+        this.status             = LiveStatus.CANCELLED;
+        this.cancellationReason = CancellationReason.SELLER;
+        this.updatedAt          = OffsetDateTime.now();
     }
 
     /**
