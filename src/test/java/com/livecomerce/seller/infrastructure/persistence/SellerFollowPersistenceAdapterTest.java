@@ -1,12 +1,11 @@
 package com.livecomerce.seller.infrastructure.persistence;
 
 import com.livecomerce.seller.application.port.out.SellerFollowPort.FollowRow;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
@@ -29,8 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * {@code followIfAbsent} idempotent (ON CONFLICT DO NOTHING). Each adapter call commits on its own,
  * so the test runs without a wrapping transaction and cleans up after itself.
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @Import(SellerFollowPersistenceAdapter.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SellerFollowPersistenceAdapterTest {

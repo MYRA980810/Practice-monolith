@@ -3,6 +3,7 @@ package com.livecomerce.review.application;
 import com.livecomerce.live.LoadLiveTitlesPort;
 import com.livecomerce.order.LoadOrderSaleOriginsPort;
 import com.livecomerce.review.application.query.SalesChannel;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import com.zaxxer.hikari.HikariDataSource;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -10,8 +11,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -48,8 +47,7 @@ import static org.mockito.Mockito.when;
  * </ul>
  * Rows are committed, so they are deleted after each test.
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @Import({ListSellerReviewsService.class, ListProductReviewsService.class, PurchaseOriginResolver.class,
         ReviewOriginDegradationTransactionTest.Config.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)

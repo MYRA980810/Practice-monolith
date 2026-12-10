@@ -1,10 +1,9 @@
 package com.livecomerce.order.infrastructure.persistence;
 
 import com.livecomerce.order.LoadOrderSaleOriginsPort.SaleOrigin;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -14,8 +13,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Real PostgreSQL (Flyway-migrated, rolled back per test); rows seeded through JDBC. */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @Import(OrderSaleOriginsAdapter.class)
 class OrderSaleOriginsAdapterTest {
 

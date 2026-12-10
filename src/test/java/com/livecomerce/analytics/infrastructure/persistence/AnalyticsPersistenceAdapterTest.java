@@ -2,10 +2,9 @@ package com.livecomerce.analytics.infrastructure.persistence;
 
 import com.livecomerce.analytics.domain.Period;
 import com.livecomerce.analytics.domain.RevenueByPeriod;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -20,8 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * scoped by {@code orders.seller_id}, so a seller without a store (live-only) gets its numbers,
  * and the commission is the one frozen on each order when it became PAID.
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @Import(AnalyticsPersistenceAdapter.class)
 class AnalyticsPersistenceAdapterTest {
 

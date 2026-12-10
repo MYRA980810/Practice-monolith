@@ -1,9 +1,8 @@
 package com.livecomerce.live.infrastructure.persistence;
 
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -19,8 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Real PostgreSQL (Flyway-migrated, rolled back per test). The rule must match the V70 backfill:
  * LIVE or RECONNECTING, most recent started_at (nulls last), ties by id descending.
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @Import(SellerActiveLiveAdapter.class)
 class SellerActiveLiveAdapterTest {
 

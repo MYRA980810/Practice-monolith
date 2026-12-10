@@ -3,11 +3,10 @@ package com.livecomerce.seller.infrastructure.persistence;
 import com.livecomerce.seller.application.port.out.SellerDirectoryPort.Identity;
 import com.livecomerce.seller.application.port.out.SellerDirectoryPort.SyncScope;
 import com.livecomerce.seller.application.query.SellerDirectoryEntry;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -35,8 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * shared with real data, so every assertion filters on the ids seeded here through a unique marker
  * in the search text.
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @Import(SellerDirectoryPersistenceAdapter.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SellerDirectoryPersistenceAdapterTest {

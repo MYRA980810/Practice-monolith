@@ -1,10 +1,9 @@
 package com.livecomerce.order.infrastructure.persistence;
 
 import com.livecomerce.order.domain.SalesChannel;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,8 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * seeded through JDBC: writing an {@code Order} through JPA hits a pre-existing, unrelated
  * mapping issue ({@code shipping_address_snapshot} is jsonb but mapped as a plain String).
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @Import(OrderPersistenceAdapter.class)
 class OrderSellerPersistenceTest {
 

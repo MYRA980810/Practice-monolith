@@ -1,10 +1,9 @@
 package com.livecomerce.live.infrastructure.persistence;
 
 import com.livecomerce.shared.ResourceFailures;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Propagation;
@@ -22,8 +21,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
  * profile's short-circuit keeps recognising a database outage. The pool is exhausted by holding
  * every connection; it is not suspended, because a suspended Hikari pool blocks without timing out.
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @Import(SellerProfileLivesCountAdapter.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @TestPropertySource(properties = {

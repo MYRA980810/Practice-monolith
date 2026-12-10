@@ -1,10 +1,9 @@
 package com.livecomerce.auth.infrastructure.persistence;
 
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
@@ -21,8 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Real schema; the users table may hold other rows, so the walk covers the whole table and only
  * the ids seeded here are asserted.
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @Import(UserPersistenceAdapter.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class UserPersistenceAdapterSellerIdsTest {

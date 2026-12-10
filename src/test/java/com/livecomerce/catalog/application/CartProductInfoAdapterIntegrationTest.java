@@ -4,12 +4,11 @@ import com.livecomerce.catalog.LoadCartProductInfoPort;
 import com.livecomerce.catalog.LoadCartProductInfoPort.CartLineRef;
 import com.livecomerce.catalog.LoadLiveProductStatusPort;
 import com.livecomerce.catalog.domain.Product;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -48,15 +47,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p><b>{@code TestTransaction.end()} commits for real</b> — unlike
  * {@code @DataJpaTest}'s default rollback, this data survives past the test
- * and would otherwise leak into whatever database {@code
- * spring.datasource.url} points at (dev, since there is no isolated test
- * profile/container here — see {@code @AutoConfigureTestDatabase(replace =
- * NONE)} above). {@link #cleanUp()} deletes everything this test commits,
+ * and would otherwise leak into the PostgreSQL Testcontainer that every
+ * {@code @PostgresDataJpaTest} class shares. {@link #cleanUp()} deletes everything this test commits,
  * in FK order (stocks before products — {@code stocks.variant_id} has no
  * cascade; products→variants/images do cascade at the DB level).
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @ComponentScan(basePackages = "com.livecomerce.catalog.infrastructure.persistence")
 @Import(CartProductInfoAdapter.class)
 class CartProductInfoAdapterIntegrationTest {

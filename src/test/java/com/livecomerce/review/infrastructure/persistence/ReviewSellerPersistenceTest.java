@@ -1,10 +1,9 @@
 package com.livecomerce.review.infrastructure.persistence;
 
 import com.livecomerce.review.domain.Review;
+import com.livecomerce.testsupport.PostgresDataJpaTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
@@ -25,8 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * enforces. Users, stores, lives and orders are seeded through JDBC (they belong to other
  * modules); each test is rolled back ({@code @DataJpaTest} default).
  */
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@PostgresDataJpaTest
 @Import(StoreOwnerRatingQuery.class)
 class ReviewSellerPersistenceTest {
 
