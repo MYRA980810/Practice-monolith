@@ -1,0 +1,18 @@
+# Test profile: obviously fake values for every property that main's application.yml leaves
+# without a default, so the full context boots without any environment variable.
+# None of these credentials are valid; no test may rely on reaching the real services.
+agora:
+  app-id: test-agora-app-id
+  app-certificate: test-agora-app-certificate
+  webhook-secret: test-agora-webhook-secret
+  customer-id: test-agora-customer-id
+  customer-secret: test-agora-customer-secret
+
+live:
+  # Production streams video through Amazon IVS.
+  video-provider: ivs
+
+twilio:
+  account-sid: test-twilio-account-sid
+  auth-token: test-twilio-auth-token
+  verify-service-sid: test-twilio-verify-service-sid
