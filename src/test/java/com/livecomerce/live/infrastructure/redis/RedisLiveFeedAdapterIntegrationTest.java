@@ -34,13 +34,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Runs the adapter's Lua scripts against a real Redis: snapshot state, version seeding and
- * the JSON each write publishes on {@value RedisLiveFeedAdapter#CHANNEL}. Skipped without Docker.
+ * the JSON each write publishes on {@value RedisLiveFeedAdapter#CHANNEL}.
  */
-@Testcontainers(disabledWithoutDocker = true)
+@Testcontainers
 class RedisLiveFeedAdapterIntegrationTest {
 
     @Container
-    static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7"))
+    static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
             .withExposedPorts(6379);
 
     private static final long NOW_MILLIS = 1_760_000_000_000L;
