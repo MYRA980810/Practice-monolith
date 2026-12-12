@@ -94,7 +94,7 @@ server:
   port: 8080
 
 jwt:
-  secret: ${JWT_SECRET:livecomerce-secret-key-change-this-in-production-min-32chars}
+  secret: ${JWT_SECRET}
   expiration-ms: ${JWT_EXPIRATION_MS:900000}
   refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:2592000000}
   refresh-reuse-grace-ms: ${JWT_REFRESH_REUSE_GRACE_MS:30000}
@@ -148,7 +148,7 @@ app:
   payment:
     stripe:
       api-key: ${STRIPE_API_KEY:sk_test_placeholder}
-      webhook-secret: ${PAYMENT_STRIPE_WEBHOOK_SECRET:whsec_placeholder}
+      webhook-secret: ${PAYMENT_STRIPE_WEBHOOK_SECRET}
       connect:
         refresh-url: ${STRIPE_CONNECT_REFRESH_URL:http://localhost:3000/seller/payout/refresh}
         return-url: ${STRIPE_CONNECT_RETURN_URL:http://localhost:3000/seller/payout/return}
