@@ -237,7 +237,7 @@ class LiveControllerTest {
     }
 
     @Test
-    void startLive_returnsIvsBroadcastCredentialsWithoutAgoraToken() throws Exception {
+    void startLive_returnsOnlyIvsBroadcastCredentials() throws Exception {
         var live = buildLive();
         live.setIvsChannel("channel-arn", "rtmps://ingest.example", "key-arn", "sk_secret_value", "https://playback.example");
         when(startLiveUseCase.startLive(any())).thenReturn(live);

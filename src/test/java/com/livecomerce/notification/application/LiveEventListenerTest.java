@@ -1,18 +1,15 @@
 package com.livecomerce.notification.application;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.livecomerce.live.LiveCancelledEvent;
 import com.livecomerce.live.LiveReconnectingEvent;
 import com.livecomerce.live.LiveStartedEvent;
 import com.livecomerce.notification.application.port.out.SaveNotificationPort;
-import com.livecomerce.notification.application.port.out.SendRtmPeerMessagePort;
 import com.livecomerce.notification.domain.Notification;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
@@ -21,8 +18,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -32,16 +27,21 @@ import static org.mockito.Mockito.when;
 class LiveEventListenerTest {
 
     @Mock SaveNotificationPort    saveNotificationPort;
-    @Mock SendRtmPeerMessagePort  sendRtmPeerMessagePort;
-    @Spy  ObjectMapper            objectMapper = new ObjectMapper();
     @InjectMocks LiveEventListener sut;
 
     private static final UUID LIVE_ID  = UUID.randomUUID();
     private static final UUID SELLER_ID = UUID.randomUUID();
 
     @Test
+    void dependsOnlyOnNotificationPersistence_noRealTimePushPort() {
+        var constructors = LiveEventListener.class.getDeclaredConstructors();
+        assertThat(constructors).hasSize(1);
+        assertThat(constructors[0].getParameterTypes()).containsExactly(SaveNotificationPort.class);
+    }
+
+    @Test
     @SuppressWarnings("null")
-    void onLiveStarted_withSubscribers_savesNotificationsAndSendsPeerMessages() {
+    void onLiveStarted_withSubscribers_savesNotifications() {
         var subscriber1 = UUID.randomUUID();
         var subscriber2 = UUID.randomUUID();
         var event = new LiveStartedEvent(LIVE_ID, SELLER_ID, "Flash Sale", List.of(subscriber1, subscriber2), Instant.now());
@@ -60,10 +60,6 @@ class LiveEventListenerTest {
         assertThat(notifications.get(0).getPayload())
                 .containsEntry("sellerId", SELLER_ID.toString())
                 .doesNotContainKey("storeId");
-
-        verify(sendRtmPeerMessagePort, times(2)).sendPeerMessage(anyString(), anyString());
-        verify(sendRtmPeerMessagePort).sendPeerMessage(eq(subscriber1.toString()), anyString());
-        verify(sendRtmPeerMessagePort).sendPeerMessage(eq(subscriber2.toString()), anyString());
     }
 
     @Test
@@ -73,12 +69,11 @@ class LiveEventListenerTest {
         sut.on(event);
 
         verify(saveNotificationPort, never()).save(any());
-        verify(sendRtmPeerMessagePort, never()).sendPeerMessage(anyString(), anyString());
     }
 
     @Test
     @SuppressWarnings("null")
-    void onLiveCancelled_withSubscribers_savesNotificationsAndSendsPeerMessages() {
+    void onLiveCancelled_withSubscribers_savesNotifications() {
         var subscriber1 = UUID.randomUUID();
         var event = new LiveCancelledEvent(
                 LIVE_ID, UUID.randomUUID(), "My Show", List.of(subscriber1), false, Instant.now(), false);
@@ -92,8 +87,6 @@ class LiveEventListenerTest {
         assertThat(notification.getType()).isEqualTo("live-cancelled");
         assertThat(notification.getLiveId()).isEqualTo(LIVE_ID);
         assertThat(notification.getUserId()).isEqualTo(subscriber1);
-
-        verify(sendRtmPeerMessagePort).sendPeerMessage(eq(subscriber1.toString()), anyString());
     }
 
     @Test
@@ -113,7 +106,6 @@ class LiveEventListenerTest {
         assertThat(captor.getValue().getPayload())
                 .containsEntry("type", "live-cancelled")
                 .containsEntry("reason", "SELLER");
-        verify(sendRtmPeerMessagePort, never()).sendPeerMessage(eq(sellerId.toString()), anyString());
     }
 
     @Test
@@ -141,9 +133,6 @@ class LiveEventListenerTest {
         assertThat(buyer.getUserId()).isEqualTo(subscriber1);
         assertThat(buyer.getType()).isEqualTo("live-cancelled");
         assertThat(buyer.getPayload()).containsEntry("reason", "NO_SHOW");
-
-        verify(sendRtmPeerMessagePort).sendPeerMessage(eq(sellerId.toString()), anyString());
-        verify(sendRtmPeerMessagePort).sendPeerMessage(eq(subscriber1.toString()), anyString());
     }
 
     @Test
@@ -160,7 +149,6 @@ class LiveEventListenerTest {
         verify(saveNotificationPort).save(captor.capture());
         assertThat(captor.getValue().getUserId()).isEqualTo(sellerId);
         assertThat(captor.getValue().getType()).isEqualTo("live-no-show");
-        verify(sendRtmPeerMessagePort).sendPeerMessage(eq(sellerId.toString()), anyString());
     }
 
     @Test
@@ -171,12 +159,11 @@ class LiveEventListenerTest {
         sut.on(event);
 
         verify(saveNotificationPort, never()).save(any());
-        verify(sendRtmPeerMessagePort, never()).sendPeerMessage(anyString(), anyString());
     }
 
     @Test
     @SuppressWarnings("null")
-    void onLiveReconnecting_savesNotificationAndSendsPeerMessageToSeller() {
+    void onLiveReconnecting_savesNotificationForSeller() {
         var sellerId = UUID.randomUUID();
         var event = new LiveReconnectingEvent(LIVE_ID, sellerId, "stream_disconnected");
         when(saveNotificationPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -189,7 +176,5 @@ class LiveEventListenerTest {
         assertThat(notification.getType()).isEqualTo("live-reconnecting");
         assertThat(notification.getLiveId()).isEqualTo(LIVE_ID);
         assertThat(notification.getUserId()).isEqualTo(sellerId);
-
-        verify(sendRtmPeerMessagePort).sendPeerMessage(eq(sellerId.toString()), anyString());
     }
 }

@@ -1,16 +1,11 @@
 package com.livecomerce.notification.application;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.livecomerce.live.LiveCancelledEvent;
 import com.livecomerce.live.LiveReconnectingEvent;
 import com.livecomerce.live.LiveStartedEvent;
 import com.livecomerce.notification.application.port.out.SaveNotificationPort;
-import com.livecomerce.notification.application.port.out.SendRtmPeerMessagePort;
 import com.livecomerce.notification.domain.Notification;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
@@ -21,11 +16,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class LiveEventListener {
 
-    private static final Logger log = LoggerFactory.getLogger(LiveEventListener.class);
-
-    private final SaveNotificationPort   saveNotificationPort;
-    private final SendRtmPeerMessagePort sendRtmPeerMessagePort;
-    private final ObjectMapper           objectMapper;
+    private final SaveNotificationPort saveNotificationPort;
 
     @ApplicationModuleListener
     public void on(LiveStartedEvent event) {
@@ -82,11 +73,5 @@ public class LiveEventListener {
                                    Map<String, Object> payload) {
         var notification = Notification.create(subscriberId, type, liveId, payload);
         saveNotificationPort.save(notification);
-        try {
-            var json = objectMapper.writeValueAsString(payload);
-            sendRtmPeerMessagePort.sendPeerMessage(subscriberId.toString(), json);
-        } catch (JsonProcessingException e) {
-            log.warn("Failed to serialize RTM peer payload for subscriber {}: {}", subscriberId, e.getMessage());
-        }
     }
 }
