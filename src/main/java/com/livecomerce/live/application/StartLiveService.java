@@ -20,7 +20,6 @@ import com.livecomerce.live.domain.VideoProviderUnavailableException;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,9 +49,6 @@ public class StartLiveService implements StartLiveUseCase {
     private final ChatRoomPort              chatRoomPort;
     private final LoadSellerFollowerIdsPort loadSellerFollowerIdsPort;
 
-    @Value("${" + ChatProvider.PROPERTY + ":" + ChatProvider.DEFAULT + "}")
-    private String chatProvider;
-
     @Override
     public Live startLive(StartLiveCommand command) {
         var live = loadLivePort.loadById(command.liveId())
@@ -78,11 +74,9 @@ public class StartLiveService implements StartLiveUseCase {
 
         // Last external call before saving: every earlier failure leaves no room behind,
         // and a later one (save, commit) rolls back and deletes it (see deleteRoomOnRollback).
-        if (ChatProvider.isIvs(chatProvider)) {
-            var roomArn = chatRoomPort.createRoom(live.getId(), live.getSellerId());
-            deleteRoomOnRollback(live.getId(), roomArn);
-            live.setChatRoom(roomArn);
-        }
+        var roomArn = chatRoomPort.createRoom(live.getId(), live.getSellerId());
+        deleteRoomOnRollback(live.getId(), roomArn);
+        live.setChatRoom(roomArn);
 
         var saved = saveLivePort.save(live);
 

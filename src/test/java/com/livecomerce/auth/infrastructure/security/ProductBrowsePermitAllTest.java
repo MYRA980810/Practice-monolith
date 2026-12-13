@@ -48,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * browsing by category must not get a 401 from the SecurityConfig filter chain.
  * Must live in the auth.infrastructure.security package to reference the
  * package-private SecurityConfig and its collaborator beans (same pattern as
- * StoreFollowerPermitAllTest / AgoraSignalingPermitAllTest).
+ * StoreFollowerPermitAllTest).
  *
  * This is the regression guard for the one real risk in the browse-by-category
  * feature: forgetting to add "/api/products/browse" to the permitAll whitelist.

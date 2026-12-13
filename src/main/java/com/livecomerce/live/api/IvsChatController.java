@@ -41,7 +41,7 @@ class IvsChatController {
 
     /**
      * Persisted chat messages of the live, newest first, older than {@code before} when given.
-     * Replaces {@code GET /api/lives/{liveId}/rtm/history}, which stays until clients migrate.
+     * The only chat history endpoint.
      */
     @GetMapping("/history")
     ResponseEntity<List<ChatMessageResponse>> getChatHistory(

@@ -47,7 +47,7 @@ import java.util.stream.Collectors;
 
 // Public: referenced from com.livecomerce.auth.infrastructure.security.StoreFollowerPermitAllTest
 // to verify the followers/count and following routes bypass the global filter's 401
-// for anonymous requests (same reason AgoraSignalingWebhookController is public).
+// for anonymous requests.
 @RestController
 @RequestMapping("/api/stores")
 @RequiredArgsConstructor

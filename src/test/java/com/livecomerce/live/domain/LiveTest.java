@@ -346,30 +346,15 @@ class LiveTest {
         assertThat(live.getCategoryId()).isEqualTo(categoryId);
     }
 
-    // ── Chat provider ────────────────────────────────────────────────────────
+    // ── Chat room ────────────────────────────────────────────────────────────
 
     @Test
-    void hasIvsChatRoom_withRoomArn_isTrue() {
-        var live = Live.create(SELLER_ID, "My Live", null, null, 60);
-        live.setChatRoom("arn:aws:ivschat:us-east-1:123456789012:room/abc");
-
-        assertThat(live.hasIvsChatRoom()).isTrue();
-    }
-
-    @Test
-    void hasIvsChatRoom_withoutRoomArn_isFalse() {
-        var live = Live.create(SELLER_ID, "My Live", null, null, 60);
-
-        assertThat(live.hasIvsChatRoom()).isFalse();
-    }
-
-    @Test
-    void hasIvsChatRoom_staysTrueAfterLiveEnds() {
+    void chatRoomArn_staysSetAfterLiveEnds() {
         var live = Live.create(SELLER_ID, "My Live", null, null, 60);
         live.setChatRoom("arn:aws:ivschat:us-east-1:123456789012:room/abc");
         live.start();
         live.end();
 
-        assertThat(live.hasIvsChatRoom()).isTrue();
+        assertThat(live.getChatRoomArn()).isEqualTo("arn:aws:ivschat:us-east-1:123456789012:room/abc");
     }
 }

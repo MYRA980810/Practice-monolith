@@ -226,15 +226,14 @@ step 4 is what lets IVS call the function.
 
 ### 6. Railway
 
-Set on the backend service, **in this order**:
+Set on the backend service:
 
 1. `IVS_CHAT_MESSAGES_QUEUE_NAME=ivs-chat-messages` (also the default).
 2. `IVS_CHAT_REVIEW_HANDLER_ARN=${FUNCTION_ARN}`.
-3. Only once the queue exists: `LIVE_CHAT_PROVIDER=ivs`.
 
-The SQS listener is registered only when `live.chat-provider=ivs`, and
-`spring.cloud.aws.sqs.queue-not-found-strategy` is `fail`: flipping the provider before the queue
-exists stops the backend from starting.
+IVS Chat is the only chat, so the SQS listener is always registered, and
+`spring.cloud.aws.sqs.queue-not-found-strategy` is `fail`: the backend does not start until the
+queue exists.
 
 The review handler is attached when a room is created, so only lives started after step 2 are
 moderated and persisted.
@@ -279,8 +278,8 @@ Denied messages log `"event":"message_denied"` with the `reason`, if you also wa
 ## Go-live checklist
 
 1. Steps 1–5 and 7 done, `npm test` green, function deployed.
-2. Railway, in order: `IVS_CHAT_MESSAGES_QUEUE_NAME`, then `IVS_CHAT_REVIEW_HANDLER_ARN`, then
-   `LIVE_CHAT_PROVIDER=ivs` **only after the queue exists** (otherwise the backend fails to start).
+2. Railway: `IVS_CHAT_MESSAGES_QUEUE_NAME` and `IVS_CHAT_REVIEW_HANDLER_ARN`; the queue must exist
+   before deploying (otherwise the backend fails to start).
 3. Start a test live (its room is created with the review handler) and send a few messages.
 4. Verify the message id contract: the `messageId` persisted in `live_chat_messages` (column
    `agora_msg_id`) must equal the `Id` the client receives for the same message, and a seller delete

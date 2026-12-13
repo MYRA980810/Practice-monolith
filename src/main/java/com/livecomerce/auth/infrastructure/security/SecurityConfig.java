@@ -90,7 +90,6 @@ class SecurityConfig {
                                 "/api/sellers/{sellerId}/following").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/categories").permitAll()
                         .requestMatchers("/api/payment/webhook").permitAll()
-                        .requestMatchers("/api/webhooks/agora/signaling").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/lives/*/heartbeat").permitAll()
                         .anyRequest().authenticated()
                 )

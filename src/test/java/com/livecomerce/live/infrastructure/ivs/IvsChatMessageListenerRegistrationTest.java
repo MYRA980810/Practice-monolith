@@ -12,9 +12,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 /**
- * The chat-messages SQS listener exists only when {@code live.chat-provider=ivs}. With
- * {@code queue-not-found-strategy: fail}, registering it under the default (agora) config
- * would break startup wherever the {@code ivs-chat-messages} queue is not provisioned.
+ * IVS Chat is the only chat, so the chat-messages SQS listener is always registered: the
+ * {@code ivs-chat-messages} queue must exist wherever the backend runs
+ * ({@code queue-not-found-strategy: fail}).
  */
 class IvsChatMessageListenerRegistrationTest {
 
@@ -32,24 +32,16 @@ class IvsChatMessageListenerRegistrationTest {
             .withBean(ObjectMapper.class, ObjectMapper::new);
 
     @Test
-    void defaultConfig_doesNotRegisterTheListener() {
+    void defaultConfig_registersTheListener() {
         runner.run(context -> {
-            assertThat(context).hasNotFailed();
-            assertThat(context).doesNotHaveBean(IvsChatMessageListener.class);
-        });
-    }
-
-    @Test
-    void agoraProvider_doesNotRegisterTheListener() {
-        runner.withPropertyValues("live.chat-provider=agora").run(context ->
-                assertThat(context).doesNotHaveBean(IvsChatMessageListener.class));
-    }
-
-    @Test
-    void ivsProvider_registersTheListener() {
-        runner.withPropertyValues("live.chat-provider=ivs").run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).hasSingleBean(IvsChatMessageListener.class);
         });
+    }
+
+    @Test
+    void legacyAgoraChatProviderProperty_stillRegistersTheListener() {
+        runner.withPropertyValues("live.chat-provider=agora").run(context ->
+                assertThat(context).hasSingleBean(IvsChatMessageListener.class));
     }
 }
