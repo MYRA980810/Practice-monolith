@@ -52,13 +52,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The lives feed (listing, chips-bar counts, SSE stream and RTM feed token) is BUYER-only.
+ * The lives feed (listing, chips-bar counts and SSE stream) is BUYER-only.
  * Runs against the production security filter chain and method security: BUYER gets 2xx,
  * any other role gets 403 with a ProblemDetail body, no credentials gets 401.
  */
 @SuppressWarnings("null")
 @WebMvcTest(
-        controllers = {LiveController.class, LiveFeedStreamController.class, LiveFeedTokenController.class,
+        controllers = {LiveController.class, LiveFeedStreamController.class,
                 LiveFeedTicketController.class},
         excludeAutoConfiguration = {
                 OAuth2ClientAutoConfiguration.class,
@@ -92,7 +92,6 @@ class LiveFeedBuyerOnlySecurityTest {
     @MockitoBean ChangeLiveCategoryUseCase changeLiveCategoryUseCase;
     @MockitoBean RecordViewerHeartbeatUseCase recordViewerHeartbeatUseCase;
     @MockitoBean ListUpcomingLivesUseCase listUpcomingLivesUseCase;
-    @MockitoBean GetLiveFeedTokenUseCase getLiveFeedTokenUseCase;
     @MockitoBean IssueFeedStreamTicketUseCase issueFeedStreamTicketUseCase;
     @MockitoBean LoadLivePort loadLivePort;
     @MockitoBean LiveFeedPort liveFeedPort;
@@ -106,8 +105,6 @@ class LiveFeedBuyerOnlySecurityTest {
         when(loadLivePort.loadByStatus(any(), any())).thenReturn(Page.empty());
         when(listUpcomingLivesUseCase.listUpcoming(any())).thenReturn(Page.empty());
         when(liveFeedPort.currentVersion()).thenReturn(7L);
-        when(getLiveFeedTokenUseCase.getFeedToken(any()))
-                .thenReturn(new GetLiveFeedTokenUseCase.FeedTokenResult("token", "lives-feed", "app-id"));
     }
 
     private static RequestPostProcessor as(String... authorities) {
@@ -123,8 +120,7 @@ class LiveFeedBuyerOnlySecurityTest {
             "/api/lives/active",
             "/api/lives/upcoming",
             "/api/lives/active/category-counts",
-            "/api/lives/upcoming/category-counts",
-            "/api/lives/rtm/feed-token"
+            "/api/lives/upcoming/category-counts"
     })
     void feedEndpoint_asBuyer_returns200(String path) throws Exception {
         mvc.perform(get(path).with(as("ROLE_BUYER")))
@@ -136,8 +132,7 @@ class LiveFeedBuyerOnlySecurityTest {
             "/api/lives/active",
             "/api/lives/upcoming",
             "/api/lives/active/category-counts",
-            "/api/lives/upcoming/category-counts",
-            "/api/lives/rtm/feed-token"
+            "/api/lives/upcoming/category-counts"
     })
     void feedEndpoint_asSeller_returns403ProblemDetail(String path) throws Exception {
         mvc.perform(get(path).with(as("ROLE_SELLER")))
@@ -151,8 +146,7 @@ class LiveFeedBuyerOnlySecurityTest {
             "/api/lives/active",
             "/api/lives/upcoming",
             "/api/lives/active/category-counts",
-            "/api/lives/upcoming/category-counts",
-            "/api/lives/rtm/feed-token"
+            "/api/lives/upcoming/category-counts"
     })
     void feedEndpoint_withoutRole_returns403(String path) throws Exception {
         mvc.perform(get(path).with(as()))
@@ -164,8 +158,7 @@ class LiveFeedBuyerOnlySecurityTest {
             "/api/lives/active",
             "/api/lives/upcoming",
             "/api/lives/active/category-counts",
-            "/api/lives/upcoming/category-counts",
-            "/api/lives/rtm/feed-token"
+            "/api/lives/upcoming/category-counts"
     })
     void feedEndpoint_unauthenticated_returns401(String path) throws Exception {
         mvc.perform(get(path))

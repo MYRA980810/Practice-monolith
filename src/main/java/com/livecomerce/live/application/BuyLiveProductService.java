@@ -1,9 +1,7 @@
 package com.livecomerce.live.application;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.livecomerce.live.ProfileCompletionPort;
 import com.livecomerce.live.application.port.in.BuyLiveProductUseCase;
-import com.livecomerce.live.application.port.out.AgoraRtmMessagePort;
 import com.livecomerce.live.application.port.out.AtomicLiveProductStockPort;
 import com.livecomerce.live.application.port.out.LiveRoomEventPort;
 import com.livecomerce.live.application.port.out.LoadLivePort;
@@ -14,28 +12,19 @@ import com.livecomerce.order.LivePurchasePort;
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderItemType;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.math.BigDecimal;
-import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 @Transactional
 public class BuyLiveProductService implements BuyLiveProductUseCase {
 
-    private static final Logger log = LoggerFactory.getLogger(BuyLiveProductService.class);
-
     private final LoadLiveProductPort        loadLiveProductPort;
     private final LoadLivePort               loadLivePort;
     private final AtomicLiveProductStockPort atomicStockPort;
     private final LivePurchasePort           livePurchasePort;
-    private final AgoraRtmMessagePort        agoraRtmMessagePort;
     private final LiveRoomEventPort          liveRoomEventPort;
-    private final ObjectMapper               objectMapper;
     private final ProfileCompletionPort      profileCompletionPort;
 
     @Override
@@ -77,19 +66,6 @@ public class BuyLiveProductService implements BuyLiveProductUseCase {
 
             int stockRemaining = Math.max(0, lp.getStockAllocated() - (lp.getStockSold() + command.quantity()));
             liveRoomEventPort.publish(live, new RoomEvent.StockUpdate(lp.getId(), stockRemaining));
-
-            try {
-                String orderPayload = objectMapper.writeValueAsString(Map.of(
-                        "type",          "order-confirmed",
-                        "liveProductId", lp.getId(),
-                        "productName",   lp.getProductNameSnapshot(),
-                        "quantity",      command.quantity(),
-                        "totalAmount",   lp.getPriceSnapshot().multiply(BigDecimal.valueOf(command.quantity()))
-                ));
-                agoraRtmMessagePort.sendPeerMessage(live.getSellerId().toString(), orderPayload);
-            } catch (Exception e) {
-                log.warn("Agora RTM order-confirmed to seller failed: {}", e.getMessage());
-            }
 
             return order;
         } catch (LiveProductOutOfStockException | IllegalStateException e) {

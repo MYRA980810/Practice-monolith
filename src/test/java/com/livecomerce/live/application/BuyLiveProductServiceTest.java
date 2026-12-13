@@ -1,9 +1,7 @@
 package com.livecomerce.live.application;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.livecomerce.live.ProfileCompletionPort;
 import com.livecomerce.live.application.port.in.BuyLiveProductUseCase.BuyLiveProductCommand;
-import com.livecomerce.live.application.port.out.AgoraRtmMessagePort;
 import com.livecomerce.live.application.port.out.AtomicLiveProductStockPort;
 import com.livecomerce.live.application.port.out.LoadLivePort;
 import com.livecomerce.live.application.port.out.LoadLiveProductPort;
@@ -20,7 +18,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -30,8 +27,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.contains;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,9 +36,7 @@ class BuyLiveProductServiceTest {
     @Mock LoadLivePort               loadLivePort;
     @Mock LivePurchasePort           livePurchasePort;
     @Mock AtomicLiveProductStockPort atomicStockPort;
-    @Mock AgoraRtmMessagePort        agoraRtmMessagePort;
     @Mock LiveRoomEventPort          liveRoomEventPort;
-    @Spy  ObjectMapper               objectMapper = new ObjectMapper();
     @Mock ProfileCompletionPort      profileCompletionPort;
     @InjectMocks BuyLiveProductService sut;
 
@@ -51,6 +44,15 @@ class BuyLiveProductServiceTest {
     private static final UUID BUYER_ID   = UUID.randomUUID();
     private static final UUID PRODUCT_ID = UUID.randomUUID();
     private static final UUID VARIANT_ID = UUID.randomUUID();
+
+    @Test
+    void hasNoRealTimePeerMessagingDependency() {
+        var constructors = BuyLiveProductService.class.getDeclaredConstructors();
+        assertThat(constructors).hasSize(1);
+        assertThat(constructors[0].getParameterTypes()).containsExactlyInAnyOrder(
+                LoadLiveProductPort.class, LoadLivePort.class, AtomicLiveProductStockPort.class,
+                LivePurchasePort.class, LiveRoomEventPort.class, ProfileCompletionPort.class);
+    }
 
     @BeforeEach
     void setUp() {
@@ -84,9 +86,6 @@ class BuyLiveProductServiceTest {
         assertThat(captor.getValue().quantity()).isEqualTo(2);
         assertThat(captor.getValue().buyerId()).isEqualTo(BUYER_ID);
         verify(liveRoomEventPort).publish(live, new RoomEvent.StockUpdate(lp.getId(), 8));
-        verify(agoraRtmMessagePort, never()).sendChannelMessage(any(), any());
-        verify(agoraRtmMessagePort).sendPeerMessage(
-                eq(live.getSellerId().toString()), contains("\"type\":\"order-confirmed\""));
     }
 
     @Test
