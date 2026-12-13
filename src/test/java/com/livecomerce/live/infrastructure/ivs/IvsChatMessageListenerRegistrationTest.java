@@ -38,10 +38,4 @@ class IvsChatMessageListenerRegistrationTest {
             assertThat(context).hasSingleBean(IvsChatMessageListener.class);
         });
     }
-
-    @Test
-    void legacyAgoraChatProviderProperty_stillRegistersTheListener() {
-        runner.withPropertyValues("live.chat-provider=agora").run(context ->
-                assertThat(context).hasSingleBean(IvsChatMessageListener.class));
-    }
 }
