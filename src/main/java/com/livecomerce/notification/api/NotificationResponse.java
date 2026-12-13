@@ -8,6 +8,7 @@ import java.util.UUID;
 
 public record NotificationResponse(
         UUID id,
+        Long seq,
         UUID userId,
         String type,
         UUID liveId,
@@ -18,6 +19,7 @@ public record NotificationResponse(
     public static NotificationResponse from(Notification n) {
         return new NotificationResponse(
                 n.getId(),
+                n.getSeq(),
                 n.getUserId(),
                 n.getType(),
                 n.getLiveId(),

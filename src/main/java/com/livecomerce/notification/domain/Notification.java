@@ -9,7 +9,9 @@ import jakarta.persistence.Transient;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.generator.EventType;
 import org.hibernate.type.SqlTypes;
 import org.springframework.data.domain.Persistable;
 
@@ -44,6 +46,14 @@ public class Notification implements Persistable<UUID> {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
+
+    /**
+     * Monotonic cursor assigned by the database identity on insert and read back by Hibernate;
+     * {@code null} until the entity is flushed.
+     */
+    @Generated(event = EventType.INSERT)
+    @Column(name = "seq", insertable = false, updatable = false)
+    private Long seq;
 
     @Transient
     private boolean isNew = false;
