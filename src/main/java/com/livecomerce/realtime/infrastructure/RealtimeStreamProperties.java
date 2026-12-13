@@ -5,8 +5,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
  * {@code realtime.stream.*}: the unified {@code GET /api/stream}. Defaults equal the legacy
- * {@code live.feed.sse.*} ones; {@code timeoutMs} must not exceed
- * {@code spring.mvc.async.request-timeout}, or the container times the stream out first.
+ * {@code live.feed.sse.*} ones. {@code timeoutMs} is passed to the {@code SseEmitter}, and
+ * Spring MVC applies an emitter's own timeout to its request, overriding
+ * {@code spring.mvc.async.request-timeout} (which only applies when the emitter sets none).
  *
  * @param timeoutMs                emitter lifetime, under Railway's 15 min request cap
  * @param pingMs                   {@code : ping} comment interval

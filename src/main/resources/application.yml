@@ -68,9 +68,11 @@ spring:
 
   mvc:
     async:
-      # Async requests are the SSE streams (legacy live feed and /api/stream): same as
-      # live.feed.sse.timeout-ms, which realtime.stream.timeout-ms defaults to, so the container
-      # never times a stream out before its emitter does. Keep both at or below this value.
+      # Fallback for async requests whose handler sets no timeout of its own. Both SSE streams
+      # (legacy live feed and /api/stream) create their SseEmitter with an explicit timeout
+      # (live.feed.sse.timeout-ms / realtime.stream.timeout-ms), and Spring MVC applies the
+      # emitter's timeout to that request, overriding this value. WU4 PR F removes live.feed.sse.*:
+      # re-point this to ${realtime.stream.timeout-ms} there, or the placeholder breaks at startup.
       request-timeout: ${live.feed.sse.timeout-ms}
 
   kafka:
@@ -209,7 +211,7 @@ live:
 realtime:
   stream:
     # GET /api/stream (unified per-user stream). Each value defaults to its live.feed.sse.* twin
-    # (see there); timeout-ms must stay <= spring.mvc.async.request-timeout.
+    # (see there); timeout-ms is the emitter's own timeout and overrides spring.mvc.async.request-timeout.
     timeout-ms: ${REALTIME_STREAM_TIMEOUT_MS:${live.feed.sse.timeout-ms}}
     ping-ms: ${REALTIME_STREAM_PING_MS:${live.feed.sse.ping-ms}}
     virtual-threads: ${REALTIME_STREAM_VIRTUAL_THREADS:${live.feed.sse.virtual-threads}}
