@@ -4,10 +4,36 @@ import com.livecomerce.notification.domain.Notification;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 interface NotificationJpaRepository extends JpaRepository<Notification, UUID> {
 
     Page<Notification> findByUserId(UUID userId, Pageable pageable);
+
+    /**
+     * Race-safe idempotent insert: a second row with the same {@code dedupe_key} is skipped by the
+     * database instead of raising a constraint violation, so the transaction is never marked
+     * rollback-only. {@code seq} is left out, so the identity assigns it as on any insert. The
+     * conflict target repeats the partial index's predicate, which PostgreSQL needs to infer it.
+     *
+     * @return 1 when the notification was inserted, 0 when the key already existed
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO notifications (id, user_id, type, live_id, payload, is_read, created_at, dedupe_key)
+            VALUES (:id, :userId, :type, :liveId, CAST(:payload AS jsonb), false, :createdAt, :dedupeKey)
+            ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
+            """, nativeQuery = true)
+    int insertIfAbsent(@Param("id") UUID id,
+                       @Param("userId") UUID userId,
+                       @Param("type") String type,
+                       @Param("liveId") UUID liveId,
+                       @Param("payload") String payload,
+                       @Param("createdAt") OffsetDateTime createdAt,
+                       @Param("dedupeKey") String dedupeKey);
 }

@@ -1,5 +1,6 @@
 package com.livecomerce.live.application;
 
+import com.livecomerce.live.LiveOrderConfirmedEvent;
 import com.livecomerce.live.ProfileCompletionPort;
 import com.livecomerce.live.application.port.in.BuyLiveProductUseCase;
 import com.livecomerce.live.application.port.out.AtomicLiveProductStockPort;
@@ -12,8 +13,11 @@ import com.livecomerce.order.LivePurchasePort;
 import com.livecomerce.order.domain.Order;
 import com.livecomerce.order.domain.OrderItemType;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
 
 @Service
 @RequiredArgsConstructor
@@ -26,6 +30,7 @@ public class BuyLiveProductService implements BuyLiveProductUseCase {
     private final LivePurchasePort           livePurchasePort;
     private final LiveRoomEventPort          liveRoomEventPort;
     private final ProfileCompletionPort      profileCompletionPort;
+    private final ApplicationEventPublisher  eventPublisher;
 
     @Override
     public Order buyLiveProduct(BuyLiveProductCommand command) {
@@ -66,6 +71,17 @@ public class BuyLiveProductService implements BuyLiveProductUseCase {
 
             int stockRemaining = Math.max(0, lp.getStockAllocated() - (lp.getStockSold() + command.quantity()));
             liveRoomEventPort.publish(live, new RoomEvent.StockUpdate(lp.getId(), stockRemaining));
+
+            // Inside the transaction: the seller's notification is created only if the purchase commits.
+            eventPublisher.publishEvent(new LiveOrderConfirmedEvent(
+                    order.getId(),
+                    live.getId(),
+                    live.getSellerId(),
+                    lp.getId(),
+                    lp.getProductNameSnapshot(),
+                    command.quantity(),
+                    lp.getPriceSnapshot().multiply(BigDecimal.valueOf(command.quantity())),
+                    lp.getCurrencySnapshot()));
 
             return order;
         } catch (LiveProductOutOfStockException | IllegalStateException e) {

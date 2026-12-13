@@ -23,6 +23,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -107,6 +108,18 @@ class NotificationControllerTest {
                 .andExpect(jsonPath("$.content").isArray())
                 .andExpect(jsonPath("$.content[0].type").value("live-started"))
                 .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    void getNotifications_includesTheSeqCursorOfEachNotification() throws Exception {
+        var notification = buildNotification(BUYER_ID);
+        ReflectionTestUtils.setField(notification, "seq", 1042L);
+        var page = new PageImpl<>(List.of(notification), PageRequest.of(0, 20), 1);
+        when(loadNotificationPort.loadByUserId(eq(BUYER_ID), any())).thenReturn(page);
+
+        mvc.perform(get("/api/notifications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].seq").value(1042));
     }
 
     @Test
