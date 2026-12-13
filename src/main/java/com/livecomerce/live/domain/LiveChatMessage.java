@@ -22,7 +22,7 @@ public class LiveChatMessage {
     private Live live;
 
     /**
-     * Chat provider's message id (Agora RTM or IVS Chat); unique, used to dedupe redeliveries.
+     * IVS Chat message id (legacy rows may hold an Agora RTM id); unique, used to dedupe redeliveries.
      * Still stored in the legacy {@code agora_msg_id} column: the physical rename to
      * {@code provider_msg_id} is deferred to the Agora cleanup PR (PR 6), so this deploy needs no
      * migration and old instances keep working during the rolling deploy.

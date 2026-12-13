@@ -9,7 +9,7 @@ import java.util.UUID;
  * One chat history entry.
  *
  * @param id                internal id of the stored message (kept for backward compatibility)
- * @param providerMessageId chat provider's message id (IVS Chat / Agora RTM): the id the seller passes to
+ * @param providerMessageId IVS Chat message id: the id the seller passes to
  *                          {@code DELETE /api/lives/{liveId}/chat/messages/{messageId}} to delete it
  */
 public record ChatMessageResponse(UUID id, String providerMessageId, UUID userId, String username,
