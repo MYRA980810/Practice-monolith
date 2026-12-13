@@ -43,12 +43,12 @@ class LiveChatMessagePersistenceAdapterTest {
     }
 
     @Test
-    void insertIfAbsent_targetsTheExistingAgoraColumn() throws NoSuchMethodException {
+    void insertIfAbsent_targetsTheProviderMsgIdColumn() throws NoSuchMethodException {
         var method = LiveChatMessageJpaRepository.class.getDeclaredMethod("insertIfAbsent",
                 UUID.class, UUID.class, String.class, UUID.class, String.class, String.class, OffsetDateTime.class);
         var sql = method.getAnnotation(org.springframework.data.jpa.repository.Query.class).value();
 
-        assertThat(sql).contains("ON CONFLICT (agora_msg_id) DO NOTHING").doesNotContain("provider_msg_id");
+        assertThat(sql).contains("ON CONFLICT (provider_msg_id) DO NOTHING");
     }
 
     @Test

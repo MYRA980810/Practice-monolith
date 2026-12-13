@@ -18,16 +18,15 @@ interface LiveChatMessageJpaRepository extends JpaRepository<LiveChatMessage, UU
     /**
      * Race-safe idempotent insert: a redelivered message (same provider id) is skipped by the
      * database instead of raising a constraint violation, so the transaction is never marked
-     * rollback-only. The provider id lives in the legacy {@code agora_msg_id} column (see
-     * {@code LiveChatMessage#providerMsgId}).
+     * rollback-only.
      *
      * @return 1 when the message was inserted, 0 when it already existed
      */
     @Modifying
     @Query(value = """
-            INSERT INTO live_chat_messages (id, live_id, agora_msg_id, user_id, username, content, sent_at)
+            INSERT INTO live_chat_messages (id, live_id, provider_msg_id, user_id, username, content, sent_at)
             VALUES (:id, :liveId, :providerMsgId, :userId, :username, :content, :sentAt)
-            ON CONFLICT (agora_msg_id) DO NOTHING
+            ON CONFLICT (provider_msg_id) DO NOTHING
             """, nativeQuery = true)
     int insertIfAbsent(@Param("id") UUID id,
                        @Param("liveId") UUID liveId,

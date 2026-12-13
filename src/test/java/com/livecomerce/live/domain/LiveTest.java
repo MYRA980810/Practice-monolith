@@ -21,7 +21,6 @@ class LiveTest {
         assertThat(live.getSellerId()).isEqualTo(SELLER_ID);
         assertThat(live.getTitle()).isEqualTo("My Live");
         assertThat(live.getStatus()).isEqualTo(LiveStatus.SCHEDULED);
-        assertThat(live.getAgoraChannelId()).isNotBlank();
     }
 
     @Test

@@ -109,7 +109,7 @@ class LiveChatMessageSoftDeleteTest {
     }
 
     private OffsetDateTime deletedAt(String msgId) {
-        return jdbc.queryForObject("SELECT deleted_at FROM live_chat_messages WHERE agora_msg_id = ?",
+        return jdbc.queryForObject("SELECT deleted_at FROM live_chat_messages WHERE provider_msg_id = ?",
                 OffsetDateTime.class, msgId);
     }
 }

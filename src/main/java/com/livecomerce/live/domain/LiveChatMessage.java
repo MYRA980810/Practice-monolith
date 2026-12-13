@@ -21,13 +21,8 @@ public class LiveChatMessage {
     @JoinColumn(name = "live_id", nullable = false)
     private Live live;
 
-    /**
-     * IVS Chat message id (legacy rows may hold an Agora RTM id); unique, used to dedupe redeliveries.
-     * Still stored in the legacy {@code agora_msg_id} column: the physical rename to
-     * {@code provider_msg_id} is deferred to the Agora cleanup PR (PR 6), so this deploy needs no
-     * migration and old instances keep working during the rolling deploy.
-     */
-    @Column(name = "agora_msg_id", nullable = false, length = 255)
+    /** Chat provider (IVS Chat) message id; unique, used to dedupe redeliveries. */
+    @Column(name = "provider_msg_id", nullable = false, length = 255)
     private String providerMsgId;
 
     @Column(name = "user_id", nullable = false)
