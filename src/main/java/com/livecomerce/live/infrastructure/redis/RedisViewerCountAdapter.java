@@ -30,22 +30,6 @@ class RedisViewerCountAdapter implements ViewerCountPort {
 
     private final StringRedisTemplate redisTemplate;
 
-    @Override
-    public long increment(UUID liveId) {
-        Long result = redisTemplate.opsForValue().increment(key(liveId));
-        return result == null ? 0L : result;
-    }
-
-    @Override
-    public long decrement(UUID liveId) {
-        Long result = redisTemplate.opsForValue().decrement(key(liveId));
-        if (result == null || result < 0) {
-            redisTemplate.opsForValue().set(key(liveId), "0");
-            return 0L;
-        }
-        return result;
-    }
-
     /** Distinct viewers whose last heartbeat is still within the TTL window. */
     @Override
     public long get(UUID liveId) {
@@ -91,10 +75,6 @@ class RedisViewerCountAdapter implements ViewerCountPort {
 
         Long count = redisTemplate.opsForZSet().zCard(key);
         return count == null ? 0L : count;
-    }
-
-    private static String key(UUID liveId) {
-        return "live:" + liveId + ":viewers";
     }
 
     private static String heartbeatKey(UUID liveId) {

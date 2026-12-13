@@ -28,46 +28,12 @@ class RedisViewerCountAdapterTest {
     RedisViewerCountAdapter adapter;
 
     private static final UUID LIVE_ID = UUID.randomUUID();
-    private static final String KEY    = "live:" + LIVE_ID + ":viewers";
     private static final String HEARTBEAT_KEY = "live:" + LIVE_ID + ":viewers:heartbeat";
     private static final String LAST_BROADCAST_KEY = "live:" + LIVE_ID + ":viewers:last-broadcast";
 
     @BeforeEach
     void setUp() {
         adapter = new RedisViewerCountAdapter(redisTemplate);
-    }
-
-    @Test
-    void increment_callsIncrOnCorrectKey_andReturnsNewCount() {
-        when(redisTemplate.opsForValue()).thenReturn(valueOps);
-        when(valueOps.increment(KEY)).thenReturn(5L);
-
-        long result = adapter.increment(LIVE_ID);
-
-        assertThat(result).isEqualTo(5L);
-        verify(valueOps).increment(KEY);
-    }
-
-    @Test
-    void decrement_callsDecrOnCorrectKey_andReturnsNewCount() {
-        when(redisTemplate.opsForValue()).thenReturn(valueOps);
-        when(valueOps.decrement(KEY)).thenReturn(3L);
-
-        long result = adapter.decrement(LIVE_ID);
-
-        assertThat(result).isEqualTo(3L);
-        verify(valueOps).decrement(KEY);
-    }
-
-    @Test
-    void decrement_whenResultNegative_clampsToZeroAndSetsKey() {
-        when(redisTemplate.opsForValue()).thenReturn(valueOps);
-        when(valueOps.decrement(KEY)).thenReturn(-1L);
-
-        long result = adapter.decrement(LIVE_ID);
-
-        assertThat(result).isZero();
-        verify(valueOps).set(KEY, "0");
     }
 
     @Test

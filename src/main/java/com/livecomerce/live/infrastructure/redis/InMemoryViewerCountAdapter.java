@@ -18,24 +18,8 @@ class InMemoryViewerCountAdapter implements ViewerCountPort {
 
     private static final long HEARTBEAT_TTL_SECONDS = 30L;
 
-    private final ConcurrentHashMap<UUID, AtomicLong> store = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, ConcurrentHashMap<String, Instant>> heartbeats = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, AtomicLong> lastBroadcast = new ConcurrentHashMap<>();
-
-    @Override
-    public long increment(UUID liveId) {
-        return store.computeIfAbsent(liveId, k -> new AtomicLong(0)).incrementAndGet();
-    }
-
-    @Override
-    public long decrement(UUID liveId) {
-        long result = store.computeIfAbsent(liveId, k -> new AtomicLong(0)).decrementAndGet();
-        if (result < 0) {
-            store.get(liveId).set(0);
-            return 0L;
-        }
-        return result;
-    }
 
     @Override
     public long get(UUID liveId) {

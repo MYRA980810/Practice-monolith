@@ -61,8 +61,6 @@ interface LiveJpaRepository extends JpaRepository<Live, UUID> {
     @Query("SELECT l.id, l.title FROM Live l WHERE l.id IN :ids")
     List<Object[]> findTitlesByIdIn(@Param("ids") Collection<UUID> ids);
 
-    Optional<Live> findByAgoraChannelId(String agoraChannelId);
-
     Optional<Live> findByIvsChannelArnAndStatusIn(String ivsChannelArn, Collection<LiveStatus> statuses);
 
     Page<Live> findByStatus(LiveStatus status, Pageable pageable);

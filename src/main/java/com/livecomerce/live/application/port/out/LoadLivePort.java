@@ -14,8 +14,6 @@ public interface LoadLivePort {
 
     Optional<Live> loadById(UUID id);
 
-    Optional<Live> loadByAgoraChannelId(String agoraChannelId);
-
     Optional<Live> loadActiveByIvsChannelArn(String ivsChannelArn);
 
     List<Live> loadBySellerId(UUID sellerId);

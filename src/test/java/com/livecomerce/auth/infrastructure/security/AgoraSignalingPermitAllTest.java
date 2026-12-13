@@ -21,7 +21,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Verifies that /api/webhooks/agora/** is accessible without a JWT token.
+ * Verifies that /api/webhooks/agora/signaling is accessible without a JWT token.
  * Must be in the auth.infrastructure.security package to reference package-private bean types.
  */
 @SuppressWarnings("null")
