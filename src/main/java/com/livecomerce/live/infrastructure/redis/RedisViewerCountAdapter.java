@@ -3,6 +3,8 @@ package com.livecomerce.live.infrastructure.redis;
 import com.livecomerce.live.application.port.out.ViewerCountPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.redis.core.RedisOperations;
+import org.springframework.data.redis.core.SessionCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -44,31 +46,38 @@ class RedisViewerCountAdapter implements ViewerCountPort {
         return result;
     }
 
+    /** Distinct viewers whose last heartbeat is still within the TTL window. */
     @Override
     public long get(UUID liveId) {
-        return parseCount(redisTemplate.opsForValue().get(key(liveId)));
-    }
-
-    private static long parseCount(String value) {
-        if (value == null) return 0L;
-        try {
-            return Long.parseLong(value);
-        } catch (NumberFormatException e) {
-            return 0L;
-        }
+        Long count = redisTemplate.opsForZSet()
+                .count(heartbeatKey(liveId), activeSince(), Double.POSITIVE_INFINITY);
+        return count == null ? 0L : count;
     }
 
     @Override
     public Map<UUID, Long> getAll(Collection<UUID> liveIds) {
         if (liveIds.isEmpty()) return Map.of();
         List<UUID> ids = List.copyOf(liveIds);
-        List<String> values = redisTemplate.opsForValue()
-                .multiGet(ids.stream().map(RedisViewerCountAdapter::key).toList());
+        double min = activeSince();
+        List<Object> results = redisTemplate.executePipelined(new SessionCallback<Object>() {
+            @Override
+            @SuppressWarnings("unchecked")
+            public <K, V> Object execute(RedisOperations<K, V> operations) {
+                var zSet = ((RedisOperations<String, String>) operations).opsForZSet();
+                ids.forEach(id -> zSet.count(heartbeatKey(id), min, Double.POSITIVE_INFINITY));
+                return null;
+            }
+        });
         Map<UUID, Long> counts = new HashMap<>();
         for (int i = 0; i < ids.size(); i++) {
-            counts.put(ids.get(i), parseCount(values == null ? null : values.get(i)));
+            Object value = results == null || i >= results.size() ? null : results.get(i);
+            counts.put(ids.get(i), value instanceof Number n ? n.longValue() : 0L);
         }
         return counts;
+    }
+
+    private static double activeSince() {
+        return System.currentTimeMillis() - HEARTBEAT_TTL_MILLIS;
     }
 
     @Override

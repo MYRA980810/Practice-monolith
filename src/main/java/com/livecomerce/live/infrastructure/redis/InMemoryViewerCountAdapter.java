@@ -39,8 +39,10 @@ class InMemoryViewerCountAdapter implements ViewerCountPort {
 
     @Override
     public long get(UUID liveId) {
-        AtomicLong counter = store.get(liveId);
-        return counter == null ? 0L : counter.get();
+        var viewers = heartbeats.get(liveId);
+        if (viewers == null) return 0L;
+        Instant cutoff = Instant.now().minusSeconds(HEARTBEAT_TTL_SECONDS);
+        return viewers.values().stream().filter(seenAt -> !seenAt.isBefore(cutoff)).count();
     }
 
     @Override
