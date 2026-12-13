@@ -4,7 +4,7 @@ import com.livecomerce.auth.infrastructure.security.ProductionSecurityTestConfig
 import com.livecomerce.live.LoadSellerCardsPort;
 import com.livecomerce.live.LoadSellerNamesPort;
 import com.livecomerce.live.LoadStoreOwnerPort;
-import com.livecomerce.live.StreamTicketStoreUnavailableException;
+import com.livecomerce.realtime.StreamTicketStoreUnavailableException;
 import com.livecomerce.live.application.LiveFeedCardAssembler;
 import com.livecomerce.live.application.port.in.*;
 import com.livecomerce.live.application.port.out.LiveFeedPort;

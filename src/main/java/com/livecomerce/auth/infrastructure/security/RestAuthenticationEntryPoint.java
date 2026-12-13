@@ -1,7 +1,7 @@
 package com.livecomerce.auth.infrastructure.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.livecomerce.live.StreamTicketStoreUnavailableException;
+import com.livecomerce.realtime.StreamTicketStoreUnavailableException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;

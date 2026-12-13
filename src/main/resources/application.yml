@@ -102,7 +102,8 @@ jwt:
 
 auth:
   stream-ticket:
-    # Lifetime of the single-use ticket from POST /api/lives/feed/stream-ticket (stored hashed in Redis).
+    # Lifetime of the single-use ticket from POST /api/stream/ticket and the legacy
+    # POST /api/lives/feed/stream-ticket (stored hashed in Redis).
     ttl-ms: ${STREAM_TICKET_TTL_MS:30000}
 
 order:
@@ -140,7 +141,8 @@ app:
   oauth2:
     code-ttl-seconds: ${OAUTH2_CODE_TTL_SECONDS:90}
   feed-stream:
-    # Origins allowed to open GET /api/lives/feed/stream cross-origin (browser + X-Stream-Ticket).
+    # Origins allowed to open GET /api/stream and the legacy GET /api/lives/feed/stream cross-origin
+    # (browser + X-Stream-Ticket).
     # Comma-separated origins or patterns: the Vercel production domain and the team-scoped preview
     # pattern, e.g. https://livecomerce-web-*-<team-slug>.vercel.app (never without the team slug).
     # Defaults to the frontend URL; set it empty to block cross-origin access to the stream.

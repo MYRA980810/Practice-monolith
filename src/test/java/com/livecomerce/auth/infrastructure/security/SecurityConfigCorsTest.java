@@ -1,6 +1,8 @@
 package com.livecomerce.auth.infrastructure.security;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.cors.CorsConfiguration;
@@ -19,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SecurityConfigCorsTest {
 
     private static final String STREAM = "/api/lives/feed/stream";
+    private static final String UNIFIED_STREAM = "/api/stream";
 
     private static CorsConfiguration configFor(String path, String feedStreamOrigins) {
         var securityConfig = new SecurityConfig(null, null, null, null, null, null);
@@ -65,9 +68,10 @@ class SecurityConfigCorsTest {
     }
 
     /** The SSE client sends the ticket and, on reconnect, its last seq in Last-Event-ID (CORS-preflighted). */
-    @Test
-    void streamConfiguration_allowsTicketAndLastEventIdOnGet_cachedFor600s_withoutCredentials() {
-        var config = configFor(STREAM, "https://livecomerce.app");
+    @ParameterizedTest
+    @ValueSource(strings = {STREAM, UNIFIED_STREAM})
+    void streamConfiguration_allowsTicketAndLastEventIdOnGet_cachedFor600s_withoutCredentials(String path) {
+        var config = configFor(path, "https://livecomerce.app");
 
         assertThat(config).isNotNull();
         assertThat(config.checkHeaders(List.of("X-Stream-Ticket", "Last-Event-ID")))
@@ -77,9 +81,10 @@ class SecurityConfigCorsTest {
         assertThat(config.getAllowCredentials()).isNotEqualTo(Boolean.TRUE);
     }
 
-    @Test
-    void streamConfiguration_matchesConfiguredOriginsAndVercelPreviewPatterns() {
-        var config = configFor(STREAM, " https://livecomerce.app , https://livecomerce-web-*-acme.vercel.app ");
+    @ParameterizedTest
+    @ValueSource(strings = {STREAM, UNIFIED_STREAM})
+    void streamConfiguration_matchesConfiguredOriginsAndVercelPreviewPatterns(String path) {
+        var config = configFor(path, " https://livecomerce.app , https://livecomerce-web-*-acme.vercel.app ");
 
         assertThat(config).isNotNull();
         assertThat(config.checkOrigin("https://livecomerce.app")).isEqualTo("https://livecomerce.app");
@@ -89,12 +94,23 @@ class SecurityConfigCorsTest {
         assertThat(config.checkOrigin("http://localhost:3000")).isNull();
     }
 
-    @Test
-    void streamConfiguration_withNoConfiguredOrigins_allowsNoCrossOriginRequest() {
-        var config = configFor(STREAM, "");
+    @ParameterizedTest
+    @ValueSource(strings = {STREAM, UNIFIED_STREAM})
+    void streamConfiguration_withNoConfiguredOrigins_allowsNoCrossOriginRequest(String path) {
+        var config = configFor(path, "");
 
         assertThat(config).isNotNull();
         assertThat(config.checkOrigin("http://localhost:3000")).isNull();
         assertThat(config.checkOrigin("https://livecomerce.app")).isNull();
+    }
+
+    /** The ticket endpoint is called server-to-server with the Bearer: the global configuration. */
+    @Test
+    void ticketEndpoint_usesTheGlobalConfiguration() {
+        var config = configFor("/api/stream/ticket", "https://livecomerce.app");
+
+        assertThat(config).isNotNull();
+        assertThat(config.getAllowedOrigins()).containsExactly("http://localhost:3000");
+        assertThat(config.getAllowedHeaders()).doesNotContain("X-Stream-Ticket");
     }
 }

@@ -1,7 +1,7 @@
 package com.livecomerce.auth.infrastructure.security;
 
-import com.livecomerce.live.StreamTicketPort;
-import com.livecomerce.live.StreamTicketStoreUnavailableException;
+import com.livecomerce.realtime.StreamTicketPort;
+import com.livecomerce.realtime.StreamTicketStoreUnavailableException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,13 +18,16 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Set;
 
 /**
- * Authenticates {@code GET /api/lives/feed/stream} with a single-use {@code X-Stream-Ticket} (see
- * {@link StreamTicketPort}), for browsers that can't send the Bearer token. The header is ignored on
- * any other request, so a ticket is never a general credential, and it is never read as a JWT (nor a
- * JWT as a ticket). The user is reloaded like {@link JwtAuthFilter} does, so the principal and
- * authorities are identical and the stream's {@code hasRole('BUYER')} applies.
+ * Authenticates {@code GET /api/stream} and the legacy {@code GET /api/lives/feed/stream} (exact
+ * paths) with a single-use {@code X-Stream-Ticket} (see {@link StreamTicketPort}), for browsers that
+ * can't send the Bearer token. The header is ignored on any other request (including
+ * {@code POST /api/stream/ticket}), so a ticket is never a general credential, and it is never read
+ * as a JWT (nor a JWT as a ticket). The user is reloaded like {@link JwtAuthFilter} does, so the
+ * principal and authorities are identical and each stream's role check applies (a SELLER ticket
+ * opens {@code /api/stream} but gets 403 on the BUYER-only legacy stream).
  * <p>
  * A bad ticket (unknown, expired or already used, or issued to a user that is gone or inactive)
  * sets {@code auth_error=TICKET_INVALID} and the chain continues: {@link RestAuthenticationEntryPoint}
@@ -42,7 +45,12 @@ import java.io.IOException;
 @RequiredArgsConstructor
 class StreamTicketAuthFilter extends OncePerRequestFilter {
 
-    static final String STREAM_PATH = "/api/lives/feed/stream";
+    /** The unified per-user stream (WU4). */
+    static final String STREAM_PATH = "/api/stream";
+    /** The legacy lives-feed stream, kept until the frontend migrates to {@link #STREAM_PATH}. */
+    static final String LEGACY_FEED_STREAM_PATH = "/api/lives/feed/stream";
+    /** Exact paths that redeem a ticket: no prefix matching, no trailing slash. */
+    static final Set<String> STREAM_PATHS = Set.of(STREAM_PATH, LEGACY_FEED_STREAM_PATH);
     static final String TICKET_HEADER = "X-Stream-Ticket";
     static final String TICKET_INVALID = "TICKET_INVALID";
 
@@ -56,7 +64,7 @@ class StreamTicketAuthFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return !"GET".equals(request.getMethod())
                 || request.getHeader(TICKET_HEADER) == null
-                || !STREAM_PATH.equals(pathWithinApplication(request));
+                || !STREAM_PATHS.contains(pathWithinApplication(request));
     }
 
     @Override

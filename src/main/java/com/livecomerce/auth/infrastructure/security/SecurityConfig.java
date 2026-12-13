@@ -1,6 +1,6 @@
 package com.livecomerce.auth.infrastructure.security;
 
-import com.livecomerce.live.StreamTicketPort;
+import com.livecomerce.realtime.StreamTicketPort;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.DispatcherType;
@@ -52,8 +52,9 @@ class SecurityConfig {
     private String frontendUrl;
 
     /**
-     * Comma-separated origins or origin patterns allowed to open the SSE lives feed cross-origin with
-     * a stream ticket (e.g. the Vercel production domain and the team-scoped preview pattern).
+     * Comma-separated origins or origin patterns allowed to open the SSE streams ({@code /api/stream}
+     * and the legacy {@code /api/lives/feed/stream}) cross-origin with a stream ticket (e.g. the
+     * Vercel production domain and the team-scoped preview pattern).
      * Empty: no cross-origin access to the stream.
      */
     @Value("${app.feed-stream.allowed-origin-patterns:}")
@@ -119,7 +120,8 @@ class SecurityConfig {
         config.setAllowedOrigins(List.of(frontendUrl));
         config.setAllowCredentials(true);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        // The SSE stream (/api/lives/feed/stream) has its own configuration: see feedStreamCorsConfiguration.
+        // The SSE streams (/api/stream, legacy /api/lives/feed/stream) have their own configuration:
+        // see feedStreamCorsConfiguration. POST /api/stream/ticket is server-to-server: global config.
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With"));
         // X-Feed-Version: live-feed snapshot version on GET /api/lives/active, read by the frontend.
         // Retry-After: not CORS-safelisted; the back-off of a 503 AUTH_STORE_UNAVAILABLE.
@@ -128,14 +130,16 @@ class SecurityConfig {
                 "Deprecation", HttpHeaders.LINK));
 
         var source = new UrlBasedCorsConfigurationSource();
-        // First match wins: the stream path must be registered before the global pattern.
-        source.registerCorsConfiguration(StreamTicketAuthFilter.STREAM_PATH, feedStreamCorsConfiguration());
+        // First match wins: the stream paths must be registered before the global pattern.
+        var streamConfig = feedStreamCorsConfiguration();
+        source.registerCorsConfiguration(StreamTicketAuthFilter.STREAM_PATH, streamConfig);
+        source.registerCorsConfiguration(StreamTicketAuthFilter.LEGACY_FEED_STREAM_PATH, streamConfig);
         source.registerCorsConfiguration("/**", config);
         return source;
     }
 
     /**
-     * The browser opens the SSE stream directly on this backend with a single-use ticket (no cookie,
+     * The browser opens the SSE streams directly on this backend with a single-use ticket (no cookie,
      * no Bearer), so no credentials are needed. Max-Age caches the preflight across reconnects.
      */
     private CorsConfiguration feedStreamCorsConfiguration() {

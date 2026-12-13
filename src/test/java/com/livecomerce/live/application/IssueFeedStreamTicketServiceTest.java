@@ -1,6 +1,6 @@
 package com.livecomerce.live.application;
 
-import com.livecomerce.live.StreamTicketPort;
+import com.livecomerce.realtime.StreamTicketPort;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
