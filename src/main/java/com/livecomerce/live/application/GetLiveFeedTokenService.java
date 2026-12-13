@@ -9,10 +9,8 @@ import java.util.UUID;
 
 /**
  * Issues an RTM login token for the global {@link LiveFeedBroadcastListener#FEED_CHANNEL}
- * channel — unlike {@link GetChatTokenService}, there is no live to look up: any
- * authenticated user browsing the feed can request one. The token itself is
- * login-scoped only (no channel binding), so it's the same kind of credential
- * as the per-live chat token, just not tied to a liveId/status check.
+ * channel. There is no live to look up: any authenticated buyer browsing the feed
+ * can request one. The token itself is login-scoped only (no channel binding).
  */
 @Service
 @RequiredArgsConstructor

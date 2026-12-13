@@ -4,7 +4,6 @@
 agora:
   app-id: test-agora-app-id
   app-certificate: test-agora-app-certificate
-  webhook-secret: test-agora-webhook-secret
   customer-id: test-agora-customer-id
   customer-secret: test-agora-customer-secret
 

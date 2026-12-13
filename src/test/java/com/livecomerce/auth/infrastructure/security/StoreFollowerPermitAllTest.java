@@ -43,7 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * are reachable without a JWT — the store card for an anonymous visitor must not
  * get a 401 from the global filter chain (SecurityConfig's permitAll whitelist).
  * Must be in the auth.infrastructure.security package to reference package-private
- * bean types (same pattern as AgoraSignalingPermitAllTest).
+ * bean types.
  */
 @SuppressWarnings("null")
 @WebMvcTest(
