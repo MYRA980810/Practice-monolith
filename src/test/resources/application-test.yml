@@ -1,12 +1,6 @@
 # Test profile: obviously fake values for every property that main's application.yml leaves
 # without a default, so the full context boots without any environment variable.
 # None of these credentials are valid; no test may rely on reaching the real services.
-agora:
-  app-id: test-agora-app-id
-  app-certificate: test-agora-app-certificate
-  customer-id: test-agora-customer-id
-  customer-secret: test-agora-customer-secret
-
 jwt:
   # HS512 needs a key of at least 64 bytes.
   secret: test-jwt-secret-not-for-production-0123456789abcdefghijklmnopqrstuvwxyz
