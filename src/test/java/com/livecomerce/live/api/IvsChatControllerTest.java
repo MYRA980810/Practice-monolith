@@ -1,7 +1,11 @@
 package com.livecomerce.live.api;
 
 import com.livecomerce.auth.infrastructure.security.ProductionSecurityTestConfig;
+import com.livecomerce.live.application.port.in.GetChatHistoryUseCase;
+import com.livecomerce.live.application.port.in.GetChatHistoryUseCase.GetChatHistoryCommand;
 import com.livecomerce.live.application.port.in.GetIvsChatTokenUseCase;
+import com.livecomerce.live.domain.Live;
+import com.livecomerce.live.domain.LiveChatMessage;
 import com.livecomerce.live.application.port.in.GetIvsChatTokenUseCase.GetIvsChatTokenCommand;
 import com.livecomerce.live.application.port.in.GetIvsChatTokenUseCase.IvsChatTokenResult;
 import com.livecomerce.live.domain.ChatProviderUnavailableException;
@@ -26,6 +30,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -59,6 +64,45 @@ class IvsChatControllerTest {
     @Autowired MockMvc mvc;
 
     @MockitoBean GetIvsChatTokenUseCase getIvsChatTokenUseCase;
+    @MockitoBean GetChatHistoryUseCase  getChatHistoryUseCase;
+
+    @Test
+    void getHistory_authenticated_returnsMessagesWithProviderMessageId() throws Exception {
+        var live = Live.create(UUID.randomUUID(), "Live", null, null, 60);
+        var msg  = LiveChatMessage.create(live, "ivs-msg-001", USER_ID, "alice", "Hello!", OffsetDateTime.now());
+        when(getChatHistoryUseCase.getChatHistory(any())).thenReturn(List.of(msg));
+
+        mvc.perform(get("/api/lives/{liveId}/chat/history", LIVE_ID)
+                        .param("limit", "20")
+                        .with(as("ROLE_BUYER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(msg.getId().toString()))
+                .andExpect(jsonPath("$[0].providerMessageId").value("ivs-msg-001"))
+                .andExpect(jsonPath("$[0].username").value("alice"))
+                .andExpect(jsonPath("$[0].content").value("Hello!"));
+
+        verify(getChatHistoryUseCase).getChatHistory(new GetChatHistoryCommand(LIVE_ID, null, 20));
+    }
+
+    @Test
+    void getHistory_withoutLimit_defaultsTo50() throws Exception {
+        when(getChatHistoryUseCase.getChatHistory(any())).thenReturn(List.of());
+
+        mvc.perform(get("/api/lives/{liveId}/chat/history", LIVE_ID).with(as("ROLE_SELLER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        verify(getChatHistoryUseCase).getChatHistory(new GetChatHistoryCommand(LIVE_ID, null, 50));
+    }
+
+    @Test
+    void getHistory_unauthenticated_returns401() throws Exception {
+        mvc.perform(get("/api/lives/{liveId}/chat/history", LIVE_ID))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(getChatHistoryUseCase);
+    }
 
     private static RequestPostProcessor as(String role) {
         var principal = new UserPrincipal(USER_ID, "user@test.com", "hash",
