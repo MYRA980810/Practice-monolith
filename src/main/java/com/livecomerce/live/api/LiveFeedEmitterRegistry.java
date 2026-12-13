@@ -65,6 +65,13 @@ import java.util.function.Supplier;
  *
  * <p>Each user may hold at most {@code live.feed.sse.max-connections-per-user} connections on
  * this instance; further ones are refused (never evicting the open ones).
+ *
+ * <p><b>Legacy, temporary:</b> serves only the legacy {@code GET /api/lives/feed/stream}. It
+ * intentionally mirrors {@code realtime.api.RealtimeConnectionRegistry} (executor, heartbeat
+ * scheduling, slot reservation and removal, per-connection lock and pending queue, handshake
+ * resync with jitter, gauges and counters): any fix to one of them (jitter, ping guard, cap,
+ * cleanup) must be applied to both until this class is deleted together with the legacy endpoint
+ * (WU4 PR F).
  */
 @Component
 class LiveFeedEmitterRegistry implements LiveFeedEventSink {
