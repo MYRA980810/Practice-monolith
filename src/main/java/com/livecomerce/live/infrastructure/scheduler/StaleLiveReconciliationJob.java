@@ -40,7 +40,7 @@ class StaleLiveReconciliationJob {
      * Not itself {@code @Transactional} — each {@code endLiveService} call already
      * carries its own transaction (class-level on {@link EndLiveService}), and each
      * item must commit and broadcast independently: this method fires an
-     * irreversible RTM message per live, so one live failing to transition must
+     * irreversible room event per live, so one live failing to transition must
      * not roll back or block the ones already processed in the same tick.
      */
     @Scheduled(fixedDelayString = "${live.stale-check-ms:60000}")

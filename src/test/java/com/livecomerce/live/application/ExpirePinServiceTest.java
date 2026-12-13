@@ -48,7 +48,7 @@ class ExpirePinServiceTest {
         return lp;
     }
 
-    // ── 1. Stock exhausted → SOLD + RTM sent ─────────────────────────────────
+    // ── 1. Stock exhausted → SOLD + event sent ─────────────────────────────────
 
     @Test
     void expirePin_whenStockExhausted_marksAsSold() throws Exception {
@@ -65,7 +65,7 @@ class ExpirePinServiceTest {
         verify(liveRoomEventPort).publish(live, new RoomEvent.ProductExpired(lp.getId(), "SOLD"));
     }
 
-    // ── 2. Stock remaining → AVAILABLE + RTM sent ────────────────────────────
+    // ── 2. Stock remaining → AVAILABLE + event sent ────────────────────────────
 
     @Test
     void expirePin_whenStockRemaining_makesAvailable() throws Exception {
@@ -82,7 +82,7 @@ class ExpirePinServiceTest {
         verify(liveRoomEventPort).publish(live, new RoomEvent.ProductExpired(lp.getId(), "AVAILABLE"));
     }
 
-    // ── 3. Already AVAILABLE → idempotent, no RTM ────────────────────────────
+    // ── 3. Already AVAILABLE → idempotent, no event ────────────────────────────
 
     @Test
     void expirePin_whenAlreadyAvailable_isIdempotent() {
@@ -101,7 +101,7 @@ class ExpirePinServiceTest {
         verify(saveLiveProductPort, never()).save(any());
     }
 
-    // ── 4. Already SOLD → idempotent, no RTM ────────────────────────────────
+    // ── 4. Already SOLD → idempotent, no event ────────────────────────────────
 
     @Test
     void expirePin_whenAlreadySold_isIdempotent() {

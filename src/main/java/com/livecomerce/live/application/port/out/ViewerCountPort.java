@@ -18,7 +18,7 @@ public interface ViewerCountPort {
      * this live and records it as the new last-broadcast value. Returns
      * {@code true} only when the count actually changed (or this is the
      * first call for the live) — callers use this to skip redundant
-     * RTM broadcasts when the viewer count hasn't moved.
+     * room-event broadcasts when the viewer count hasn't moved.
      */
     boolean shouldBroadcast(UUID liveId, long count);
 
