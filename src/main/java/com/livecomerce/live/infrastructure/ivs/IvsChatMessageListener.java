@@ -4,11 +4,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.livecomerce.live.application.port.in.SaveChatMessageUseCase;
 import com.livecomerce.live.application.port.in.SaveChatMessageUseCase.SaveChatMessageCommand;
-import com.livecomerce.live.infrastructure.ChatProviderConditions;
 import io.awspring.cloud.sqs.annotation.SqsListener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 
 import java.time.OffsetDateTime;
@@ -19,8 +17,8 @@ import java.util.UUID;
  * Persists the IVS Chat history: the message review Lambda sends every allowed message to the
  * {@code ivs-chat-messages} SQS queue and this listener saves it through {@link SaveChatMessageUseCase}.
  *
- * <p>Registered only when {@code live.chat-provider=ivs}: with {@code queue-not-found-strategy: fail}
- * an always-on listener would break startup wherever the queue is not provisioned.
+ * <p>Always registered (IVS Chat is the only chat): with {@code queue-not-found-strategy: fail}
+ * the backend does not start wherever the {@code ivs-chat-messages} queue is not provisioned.
  *
  * <p>Error semantics (acknowledgement is on success only):
  * <ul>
@@ -33,7 +31,6 @@ import java.util.UUID;
  * Message content is never logged; only ids.
  */
 @Component
-@Conditional(ChatProviderConditions.IvsSelected.class)
 class IvsChatMessageListener {
 
     private static final Logger log = LoggerFactory.getLogger(IvsChatMessageListener.class);

@@ -319,24 +319,24 @@ class LiveControllerTest {
     }
 
     @Test
-    void getLive_withIvsChatRoom_exposesIvsChatProvider() throws Exception {
+    void getLive_withIvsChatRoom_exposesNeitherChatProviderNorRoomArn() throws Exception {
         var live = buildLive();
         live.setChatRoom("arn:aws:ivschat:us-east-1:123456789012:room/abc");
         when(loadLivePort.loadById(any())).thenReturn(Optional.of(live));
 
         mvc.perform(get("/api/lives/{id}", LIVE_ID))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.chatProvider").value("ivs"))
+                .andExpect(jsonPath("$.chatProvider").doesNotExist())
                 .andExpect(jsonPath("$.chatRoomArn").doesNotExist());
     }
 
     @Test
-    void getLive_withoutIvsChatRoom_exposesAgoraChatProvider() throws Exception {
+    void getLive_withoutIvsChatRoom_exposesNoChatProvider() throws Exception {
         when(loadLivePort.loadById(any())).thenReturn(Optional.of(buildLive()));
 
         mvc.perform(get("/api/lives/{id}", LIVE_ID))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.chatProvider").value("agora"));
+                .andExpect(jsonPath("$.chatProvider").doesNotExist());
     }
 
     @Test

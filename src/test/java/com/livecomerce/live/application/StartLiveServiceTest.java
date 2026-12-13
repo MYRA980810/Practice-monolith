@@ -21,7 +21,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -70,35 +69,20 @@ class StartLiveServiceTest {
     }
 
     @Test
-    void startLive_withAgoraChatProvider_startsOnIvsAndNeverCreatesChatRoom() {
-        var live = scheduledLive();
-        when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
-        stubExistingIvsChannel();
-        when(saveLivePort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    void startLive_alwaysCreatesIvsChatRoomAndStoresArn() {
+        var live = ivsChatLive();
 
         var result = sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID));
 
         assertThat(result.getStatus()).isEqualTo(LiveStatus.LIVE);
         assertThat(result.getIvsChannelArn()).isEqualTo("arn:ivs:existing");
-        verifyNoInteractions(videoBroadcastPort);
-        verifyNoInteractions(chatRoomPort);
-        assertThat(result.getChatRoomArn()).isNull();
-    }
-
-    @Test
-    void startLive_withIvsChatProvider_createsChatRoomAndStoresArn() {
-        var live = ivsChatLive();
-
-        var result = sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID));
-
         assertThat(result.getChatRoomArn()).isEqualTo(CHAT_ROOM_ARN);
         verify(chatRoomPort).createRoom(live.getId(), SELLER_ID);
+        verifyNoInteractions(videoBroadcastPort);
     }
 
     @Test
-    void startLive_withIvsChatProvider_whenCreateRoomFails_throwsChatProviderUnavailableAndDoesNotSave() {
-        ReflectionTestUtils.setField(sut, "chatProvider", "ivs");
-
+    void startLive_whenCreateRoomFails_throwsChatProviderUnavailableAndDoesNotSave() {
         var live = scheduledLive();
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
         stubExistingIvsChannel();
@@ -113,9 +97,7 @@ class StartLiveServiceTest {
     }
 
     @Test
-    void startLive_withIvsChatProvider_whenVideoChannelFails_neverCreatesChatRoom() {
-        ReflectionTestUtils.setField(sut, "chatProvider", "ivs");
-
+    void startLive_whenVideoChannelFails_neverCreatesChatRoom() {
         var live = scheduledLive();
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
         when(sellerIvsChannelPort.loadBySellerId(SELLER_ID)).thenThrow(new RuntimeException("IVS down"));
@@ -128,7 +110,7 @@ class StartLiveServiceTest {
     }
 
     @Test
-    void startLive_withIvsChatProvider_whenTransactionRollsBack_deletesCreatedRoom() {
+    void startLive_whenTransactionRollsBack_deletesCreatedRoom() {
         var live = ivsChatLive();
 
         completeTransaction(TransactionSynchronization.STATUS_ROLLED_BACK,
@@ -138,7 +120,7 @@ class StartLiveServiceTest {
     }
 
     @Test
-    void startLive_withIvsChatProvider_whenTransactionCommits_keepsRoom() {
+    void startLive_whenTransactionCommits_keepsRoom() {
         var live = ivsChatLive();
 
         completeTransaction(TransactionSynchronization.STATUS_COMMITTED,
@@ -148,7 +130,7 @@ class StartLiveServiceTest {
     }
 
     @Test
-    void startLive_withIvsChatProvider_whenRollbackCleanupFails_swallowsError() {
+    void startLive_whenRollbackCleanupFails_swallowsError() {
         var live = ivsChatLive();
         doThrow(new RuntimeException("IVS Chat down")).when(chatRoomPort).deleteRoom(CHAT_ROOM_ARN);
 
@@ -157,9 +139,8 @@ class StartLiveServiceTest {
                 .doesNotThrowAnyException();
     }
 
-    /** Scheduled live whose start succeeds with chat-provider=ivs on the seller's existing IVS channel. */
+    /** Scheduled live whose start succeeds on the seller's existing IVS channel, with its IVS Chat room. */
     private Live ivsChatLive() {
-        ReflectionTestUtils.setField(sut, "chatProvider", "ivs");
         var live = scheduledLive();
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
         stubExistingIvsChannel();
