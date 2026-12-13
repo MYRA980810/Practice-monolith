@@ -74,12 +74,10 @@ class LiveController {
     @PreAuthorize("hasRole('SELLER')")
     ResponseEntity<LiveBroadcastResponse> startLive(
             @PathVariable UUID id,
-            @Valid @RequestBody StartLiveRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
 
-        var live = startLiveUseCase.startLive(new StartLiveUseCase.StartLiveCommand(
-                id, principal.getUserId(), request.rtcUid()
-        ));
+        // No request body: any body a legacy client still sends (e.g. {"rtcUid": ...}) is ignored.
+        var live = startLiveUseCase.startLive(new StartLiveUseCase.StartLiveCommand(id, principal.getUserId()));
         return ResponseEntity.ok(LiveBroadcastResponse.from(live));
     }
 

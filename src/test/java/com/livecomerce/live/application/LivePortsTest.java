@@ -31,11 +31,10 @@ class LivePortsTest {
     void startLiveCommand_hasCorrectFields() {
         var liveId   = UUID.randomUUID();
         var sellerId = UUID.randomUUID();
-        var cmd = new StartLiveUseCase.StartLiveCommand(liveId, sellerId, "uid-123");
+        var cmd = new StartLiveUseCase.StartLiveCommand(liveId, sellerId);
 
         assertThat(cmd.liveId()).isEqualTo(liveId);
         assertThat(cmd.sellerId()).isEqualTo(sellerId);
-        assertThat(cmd.rtcUid()).isEqualTo("uid-123");
     }
 
     @Test
