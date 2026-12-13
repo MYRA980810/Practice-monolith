@@ -34,14 +34,6 @@ config.enableStompBrokerRelay("/topic")
 ```
 Requires RabbitMQ or ActiveMQ with STOMP protocol enabled.
 
-## Agora Webhook — Full Event Processing
-
-`AgoraWebhookController` currently only validates the signature and logs the event.
-Implement handlers for:
-- `eventType=1` (cloud recording started) → update live status or notify seller
-- `eventType=31/32` (uplink/downlink network quality) → store metrics
-- `eventType=103` (cloud recording file inflight) → update recording URL
-
 ## Saved Payment Methods for Buyers
 
 No `saved_cards` or `payment_methods` table exists. Buyers must re-enter card details
