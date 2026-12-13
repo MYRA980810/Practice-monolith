@@ -61,6 +61,11 @@ class NotificationPersistenceAdapter implements SaveNotificationPort, LoadNotifi
         return repository.findById(id);
     }
 
+    @Override
+    public long maxSeqByUserId(UUID userId) {
+        return repository.findMaxSeqByUserId(userId);
+    }
+
     private static String toJson(Map<String, Object> payload) {
         try {
             return PAYLOAD_MAPPER.writeValueAsString(payload == null ? Map.of() : payload);

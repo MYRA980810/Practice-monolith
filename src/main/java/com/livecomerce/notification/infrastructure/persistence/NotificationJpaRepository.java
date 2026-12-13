@@ -15,6 +15,10 @@ interface NotificationJpaRepository extends JpaRepository<Notification, UUID> {
 
     Page<Notification> findByUserId(UUID userId, Pageable pageable);
 
+    /** Served by the {@code (user_id, seq)} index. */
+    @Query("SELECT COALESCE(MAX(n.seq), 0L) FROM Notification n WHERE n.userId = :userId")
+    long findMaxSeqByUserId(@Param("userId") UUID userId);
+
     /**
      * Race-safe idempotent insert: a second row with the same {@code dedupe_key} is skipped by the
      * database instead of raising a constraint violation, so the transaction is never marked
