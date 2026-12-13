@@ -9,6 +9,8 @@ import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -50,7 +52,7 @@ class StreamTicketAuthFilterTest {
         SecurityContextHolder.clearContext();
         filter = new StreamTicketAuthFilter(streamTicketPort, userDetailsService, new AuthStoreOutageResponder(
                 new RestAuthenticationEntryPoint(new ObjectMapper()), meterRegistry, Clock.systemUTC()));
-        request = new MockHttpServletRequest("GET", StreamTicketAuthFilter.STREAM_PATH);
+        request = new MockHttpServletRequest("GET", "/api/stream");
         request.addHeader(StreamTicketAuthFilter.TICKET_HEADER, "t");
         response = new MockHttpServletResponse();
     }
@@ -108,5 +110,43 @@ class StreamTicketAuthFilterTest {
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         assertThat(request.getAttribute("auth_error")).isEqualTo(StreamTicketAuthFilter.TICKET_INVALID);
         verify(chain).doFilter(request, response);
+    }
+
+    /** Exact paths only (also under a servlet context path), GET only, header present. */
+    @ParameterizedTest
+    @CsvSource({
+            "GET,  /api/stream,              '',     true",
+            "GET,  /api/lives/feed/stream,   '',     true",
+            "GET,  /app/api/stream,          /app,   true",
+            "GET,  /api/stream/,             '',     false",
+            "GET,  /api/streamx,             '',     false",
+            "GET,  /api/stream/ticket,       '',     false",
+            "POST, /api/stream/ticket,       '',     false",
+            "POST, /api/stream,              '',     false",
+            "HEAD, /api/stream,              '',     false",
+            "GET,  /app/api/streamx,         /app,   false",
+            "GET,  /api/lives/feed/stream/,  '',     false"
+    })
+    void redeemsTheTicketOnlyOnAGetToAStreamPath(String method, String uri, String contextPath, boolean filtered)
+            throws Exception {
+        var req = new MockHttpServletRequest(method, uri);
+        req.setContextPath(contextPath);
+        req.addHeader(StreamTicketAuthFilter.TICKET_HEADER, "t");
+        when(streamTicketPort.consume("t")).thenReturn(Optional.empty());
+
+        filter.doFilter(req, response, chain);
+
+        verify(streamTicketPort, filtered ? org.mockito.Mockito.times(1) : never()).consume("t");
+        verify(chain).doFilter(req, response);
+    }
+
+    @Test
+    void streamPathWithoutTheTicketHeader_isNotFiltered() throws Exception {
+        var req = new MockHttpServletRequest("GET", "/api/stream");
+
+        filter.doFilter(req, response, chain);
+
+        verify(streamTicketPort, never()).consume(any());
+        verify(chain).doFilter(req, response);
     }
 }
