@@ -151,6 +151,11 @@ class LiveExceptionHandler {
     /**
      * The stream-ticket store is down: 503 with {@code Retry-After} and code
      * {@code TICKET_STORE_UNAVAILABLE}, so the client backs off instead of refreshing its session.
+     *
+     * <p><b>Legacy, temporary:</b> serves only the legacy {@code POST /api/lives/feed/stream-ticket}.
+     * It intentionally mirrors {@code realtime.api.RealtimeExceptionHandler} (same status, type,
+     * code and {@code Retry-After}); keep both in sync until this handler is deleted together with
+     * the legacy endpoint (WU4 PR F).
      */
     @ExceptionHandler(StreamTicketStoreUnavailableException.class)
     ResponseEntity<ProblemDetail> handleTicketStoreUnavailable(StreamTicketStoreUnavailableException e) {
