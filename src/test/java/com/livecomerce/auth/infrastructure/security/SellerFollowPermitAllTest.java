@@ -56,7 +56,7 @@ class SellerFollowPermitAllTest {
     @MockitoBean CookieOAuth2AuthorizationRequestRepository authorizationRequestRepository;
     @MockitoBean RestAuthenticationEntryPoint               restAuthenticationEntryPoint;
     @MockitoBean ClientRegistrationRepository               clientRegistrationRepository;
-    @MockitoBean com.livecomerce.live.StreamTicketPort      streamTicketPort;
+    @MockitoBean com.livecomerce.realtime.StreamTicketPort      streamTicketPort;
 
     @MockitoBean SellerFollowApi          sellerFollowApi;
     @MockitoBean ListSellerFollowsUseCase listSellerFollowsUseCase;

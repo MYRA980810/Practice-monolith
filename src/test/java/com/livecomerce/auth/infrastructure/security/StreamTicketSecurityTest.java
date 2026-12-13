@@ -1,7 +1,7 @@
 package com.livecomerce.auth.infrastructure.security;
 
-import com.livecomerce.live.StreamTicketPort;
-import com.livecomerce.live.StreamTicketStoreUnavailableException;
+import com.livecomerce.realtime.StreamTicketPort;
+import com.livecomerce.realtime.StreamTicketStoreUnavailableException;
 import com.livecomerce.shared.UserPrincipal;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.MalformedJwtException;

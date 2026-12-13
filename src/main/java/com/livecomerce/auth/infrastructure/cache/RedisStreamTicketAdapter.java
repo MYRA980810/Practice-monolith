@@ -1,8 +1,8 @@
 package com.livecomerce.auth.infrastructure.cache;
 
 import com.livecomerce.auth.infrastructure.security.RefreshTokenHasher;
-import com.livecomerce.live.StreamTicketPort;
-import com.livecomerce.live.StreamTicketStoreUnavailableException;
+import com.livecomerce.realtime.StreamTicketPort;
+import com.livecomerce.realtime.StreamTicketStoreUnavailableException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.context.annotation.Profile;

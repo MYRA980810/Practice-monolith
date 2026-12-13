@@ -1,6 +1,6 @@
 package com.livecomerce.auth.infrastructure.security;
 
-import com.livecomerce.live.StreamTicketPort;
+import com.livecomerce.realtime.StreamTicketPort;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.security.oauth2.client.OAuth2ClientAutoConfiguration;

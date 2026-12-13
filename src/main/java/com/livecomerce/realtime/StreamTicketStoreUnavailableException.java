@@ -1,4 +1,4 @@
-package com.livecomerce.live;
+package com.livecomerce.realtime;
 
 import java.time.Duration;
 
@@ -7,7 +7,7 @@ import java.time.Duration;
  * ticket can be neither issued nor redeemed right now. This is an infrastructure outage, not a bad
  * ticket: callers must answer "retry later" (503), never "fetch a new ticket" (401
  * {@code TICKET_INVALID}). Adapters translate their store-specific failures into this exception so
- * neither {@code live} nor the stream filter depend on the store's types.
+ * neither {@code realtime}, {@code live} nor the stream filter depend on the store's types.
  */
 public class StreamTicketStoreUnavailableException extends RuntimeException {
 

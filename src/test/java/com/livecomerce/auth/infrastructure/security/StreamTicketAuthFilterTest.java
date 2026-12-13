@@ -1,8 +1,8 @@
 package com.livecomerce.auth.infrastructure.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.livecomerce.live.StreamTicketPort;
-import com.livecomerce.live.StreamTicketStoreUnavailableException;
+import com.livecomerce.realtime.StreamTicketPort;
+import com.livecomerce.realtime.StreamTicketStoreUnavailableException;
 import com.livecomerce.shared.UserPrincipal;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.FilterChain;

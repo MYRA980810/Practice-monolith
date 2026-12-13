@@ -15,7 +15,7 @@ import com.livecomerce.live.domain.LiveProductNotFoundException;
 import com.livecomerce.live.domain.LiveProductOutOfStockException;
 import com.livecomerce.live.domain.LiveSubscriptionNotForSellerException;
 import com.livecomerce.live.domain.VideoProviderUnavailableException;
-import com.livecomerce.live.StreamTicketStoreUnavailableException;
+import com.livecomerce.realtime.StreamTicketStoreUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;

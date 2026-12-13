@@ -1,7 +1,7 @@
 package com.livecomerce.auth.infrastructure.cache;
 
 import com.livecomerce.auth.infrastructure.security.RefreshTokenHasher;
-import com.livecomerce.live.StreamTicketPort;
+import com.livecomerce.realtime.StreamTicketPort;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;

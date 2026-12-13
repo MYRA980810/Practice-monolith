@@ -1,6 +1,6 @@
 package com.livecomerce.live.application;
 
-import com.livecomerce.live.StreamTicketPort;
+import com.livecomerce.realtime.StreamTicketPort;
 import com.livecomerce.live.application.port.in.IssueFeedStreamTicketUseCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

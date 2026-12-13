@@ -1,14 +1,15 @@
-package com.livecomerce.live;
+package com.livecomerce.realtime;
 
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Single-use, short-lived ticket that lets a browser open the SSE lives feed
- * ({@code GET /api/lives/feed/stream}) without a Bearer header: the Next.js server, which holds
- * the JWT, issues a ticket and the browser presents it in {@code X-Stream-Ticket}.
- * Defined by {@code live}, implemented by {@code auth} (which also authenticates with it).
+ * Single-use, short-lived ticket that lets a browser open an SSE stream ({@code GET /api/stream}
+ * and, until it is removed, the legacy {@code GET /api/lives/feed/stream}) without a Bearer header:
+ * the Next.js server, which holds the JWT, issues a ticket and the browser presents it in
+ * {@code X-Stream-Ticket}.
+ * Defined by {@code realtime}, implemented by {@code auth} (which also authenticates with it).
  */
 public interface StreamTicketPort {
 
