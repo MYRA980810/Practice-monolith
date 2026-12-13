@@ -9,12 +9,17 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import java.math.BigDecimal;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class LiveOrderEventListenerTest {
@@ -64,6 +69,28 @@ class LiveOrderEventListenerTest {
         assertThat(total).hasToString("398.00");
     }
 
+    @Test
+    void onLiveOrderConfirmed_dedupesByOrderId_soARetriedPublicationNeverDuplicatesIt() {
+        sut.on(event(new BigDecimal("398.00")));
+
+        assertThat(savedNotification().getDedupeKey()).isEqualTo("order-confirmed:" + ORDER_ID);
+    }
+
+    @Test
+    void onLiveOrderConfirmed_alreadyNotified_completesWithoutError() {
+        when(saveNotificationPort.saveIfAbsent(any())).thenReturn(false);
+
+        assertThatCode(() -> sut.on(event(new BigDecimal("398.00")))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void onLiveOrderConfirmed_saveFails_rethrowsSoThePublicationStaysIncompleteForRetry() {
+        var failure = new DataAccessResourceFailureException("db down");
+        when(saveNotificationPort.saveIfAbsent(any())).thenThrow(failure);
+
+        assertThatThrownBy(() -> sut.on(event(new BigDecimal("398.00")))).isSameAs(failure);
+    }
+
     private static LiveOrderConfirmedEvent event(BigDecimal totalAmount) {
         return new LiveOrderConfirmedEvent(
                 ORDER_ID, LIVE_ID, SELLER_ID, LIVE_PRODUCT_ID, "Shirt", 2, totalAmount, "MXN");
@@ -71,7 +98,7 @@ class LiveOrderEventListenerTest {
 
     private Notification savedNotification() {
         var captor = ArgumentCaptor.forClass(Notification.class);
-        verify(saveNotificationPort).save(captor.capture());
+        verify(saveNotificationPort).saveIfAbsent(captor.capture());
         return captor.getValue();
     }
 }
