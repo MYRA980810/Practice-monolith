@@ -43,11 +43,6 @@ class LivePersistenceAdapter implements SaveLivePort, LoadLivePort {
     }
 
     @Override
-    public Optional<Live> loadByAgoraChannelId(String agoraChannelId) {
-        return repository.findByAgoraChannelId(agoraChannelId);
-    }
-
-    @Override
     public Optional<Live> loadActiveByIvsChannelArn(String ivsChannelArn) {
         return repository.findByIvsChannelArnAndStatusIn(
                 ivsChannelArn, List.of(LiveStatus.LIVE, LiveStatus.RECONNECTING));

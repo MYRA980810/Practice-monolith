@@ -21,28 +21,24 @@ class InMemoryViewerCountAdapterTest {
     }
 
     @Test
-    void increment_returnsIncreasingCount() {
-        assertThat(adapter.increment(LIVE_ID)).isEqualTo(1L);
-        assertThat(adapter.increment(LIVE_ID)).isEqualTo(2L);
-    }
-
-    @Test
-    void decrement_clampsAtZero() {
-        long result = adapter.decrement(LIVE_ID);
-
-        assertThat(result).isZero();
-    }
-
-    @Test
     void get_whenNoActivity_returnsZero() {
         assertThat(adapter.get(LIVE_ID)).isZero();
     }
 
     @Test
-    void getAll_returnsEachCount_zeroWhenNoActivity() {
+    void get_returnsDistinctHeartbeatingViewers() {
+        adapter.heartbeat(LIVE_ID, "viewer-1");
+        adapter.heartbeat(LIVE_ID, "viewer-2");
+        adapter.heartbeat(LIVE_ID, "viewer-1");
+
+        assertThat(adapter.get(LIVE_ID)).isEqualTo(2L);
+    }
+
+    @Test
+    void getAll_returnsHeartbeatCountPerLive_zeroWhenNoActivity() {
         var idle = UUID.randomUUID();
-        adapter.increment(LIVE_ID);
-        adapter.increment(LIVE_ID);
+        adapter.heartbeat(LIVE_ID, "viewer-1");
+        adapter.heartbeat(LIVE_ID, "viewer-2");
 
         assertThat(adapter.getAll(List.of(LIVE_ID, idle))).isEqualTo(Map.of(LIVE_ID, 2L, idle, 0L));
     }

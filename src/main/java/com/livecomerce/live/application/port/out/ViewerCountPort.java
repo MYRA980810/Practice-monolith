@@ -6,10 +6,6 @@ import java.util.UUID;
 
 public interface ViewerCountPort {
 
-    long increment(UUID liveId);
-
-    long decrement(UUID liveId);
-
     long get(UUID liveId);
 
     /** Current count of every given live in one round trip; lives without a count map to 0. */

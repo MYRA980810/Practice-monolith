@@ -10,17 +10,12 @@ import com.livecomerce.live.domain.Live;
 import com.livecomerce.live.domain.LiveNotFoundException;
 import com.livecomerce.live.domain.LiveNotLiveException;
 import com.livecomerce.live.domain.LiveStatus;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.UUID;
 
 @Service
 public class TrackViewerPresenceService implements RecordViewerHeartbeatUseCase {
-
-    private static final Logger log = LoggerFactory.getLogger(TrackViewerPresenceService.class);
 
     private final LoadLivePort        loadLivePort;
     private final SaveLivePort        saveLivePort;
@@ -36,36 +31,6 @@ public class TrackViewerPresenceService implements RecordViewerHeartbeatUseCase 
         this.saveLivePort        = saveLivePort;
         this.viewerCountPort     = viewerCountPort;
         this.liveRoomEventPort   = liveRoomEventPort;
-    }
-
-    @Transactional
-    public void handleJoin(String agoraChannelId) {
-        var liveOpt = loadLivePort.loadByAgoraChannelId(agoraChannelId);
-        if (liveOpt.isEmpty()) {
-            log.warn("TrackViewerPresence: no live found for agoraChannelId={}", agoraChannelId);
-            return;
-        }
-
-        var live  = liveOpt.get();
-        UUID liveId = live.getId();
-        long count = viewerCountPort.increment(liveId);
-        broadcastViewerCount(live, count);
-
-        live.updatePeakViewers((int) count);
-        saveLivePort.save(live);
-    }
-
-    @Transactional
-    public void handleLeave(String agoraChannelId) {
-        var liveOpt = loadLivePort.loadByAgoraChannelId(agoraChannelId);
-        if (liveOpt.isEmpty()) {
-            log.warn("TrackViewerPresence: no live found for agoraChannelId={}", agoraChannelId);
-            return;
-        }
-
-        var live  = liveOpt.get();
-        long count = viewerCountPort.decrement(live.getId());
-        broadcastViewerCount(live, count);
     }
 
     @Override
