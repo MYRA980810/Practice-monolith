@@ -43,13 +43,4 @@ class LiveRoomEventPortWiringTest {
                     .isEqualTo("IvsRoomEventAdapter");
         });
     }
-
-    @Test
-    void legacyChatProviderProperty_isIgnored() {
-        runner.withPropertyValues("live.chat-provider=agora").run(context -> {
-            assertThat(context).hasNotFailed();
-            assertThat(context.getBean(LiveRoomEventPort.class).getClass().getSimpleName())
-                    .isEqualTo("IvsRoomEventAdapter");
-        });
-    }
 }

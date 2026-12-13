@@ -28,11 +28,10 @@ class LiveChatMessageTest {
     }
 
     @Test
-    void providerMsgId_staysMappedToTheExistingAgoraColumn() throws NoSuchFieldException {
-        // The physical rename is deferred to the Agora cleanup PR: no migration in this deploy.
+    void providerMsgId_isMappedToTheProviderNeutralColumn() throws NoSuchFieldException {
         var column = LiveChatMessage.class.getDeclaredField("providerMsgId").getAnnotation(jakarta.persistence.Column.class);
 
-        assertThat(column.name()).isEqualTo("agora_msg_id");
+        assertThat(column.name()).isEqualTo("provider_msg_id");
     }
 
     @Test

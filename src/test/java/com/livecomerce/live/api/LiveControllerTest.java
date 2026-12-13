@@ -465,8 +465,7 @@ class LiveControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].ivsPlaybackUrl").doesNotExist())
                 .andExpect(jsonPath("$.content[0].streamToken").doesNotExist())
-                .andExpect(jsonPath("$.content[0].ivsStreamKeyValue").doesNotExist())
-                .andExpect(jsonPath("$.content[0].agoraChannelId").doesNotExist());
+                .andExpect(jsonPath("$.content[0].ivsStreamKeyValue").doesNotExist());
     }
 
     // --- GET /api/lives/upcoming ---
@@ -534,8 +533,7 @@ class LiveControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].currentViewers").doesNotExist())
                 .andExpect(jsonPath("$.content[0].startedAt").doesNotExist())
-                .andExpect(jsonPath("$.content[0].streamToken").doesNotExist())
-                .andExpect(jsonPath("$.content[0].agoraChannelId").doesNotExist());
+                .andExpect(jsonPath("$.content[0].streamToken").doesNotExist());
     }
 
     @Test

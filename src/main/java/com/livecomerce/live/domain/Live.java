@@ -31,9 +31,6 @@ public class Live implements Persistable<UUID> {
     @Column(nullable = false, length = 12)
     private LiveStatus status;
 
-    @Column(name = "agora_channel_id", unique = true, length = 255)
-    private String agoraChannelId;
-
     @Column(name = "ivs_channel_arn", unique = true, length = 255)
     private String ivsChannelArn;
 
@@ -121,7 +118,6 @@ public class Live implements Persistable<UUID> {
         live.sellerId                = sellerId;
         live.title                   = title;
         live.status                  = LiveStatus.SCHEDULED;
-        live.agoraChannelId          = UUID.randomUUID().toString();
         live.thumbnailUrl            = thumbnailUrl;
         live.scheduledAt             = scheduledAt;
         live.displayDurationSeconds  = displayDurationSeconds;

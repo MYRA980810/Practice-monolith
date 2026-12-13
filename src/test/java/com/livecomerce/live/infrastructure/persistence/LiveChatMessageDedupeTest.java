@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Chat message dedupe against the real (Flyway-migrated) PostgreSQL schema: a redelivered message
- * (same provider message id, column {@code agora_msg_id}) is skipped by {@code ON CONFLICT DO NOTHING}
+ * (same provider message id, column {@code provider_msg_id}) is skipped by {@code ON CONFLICT DO NOTHING}
  * without failing the surrounding transaction.
  * Default {@code @DataJpaTest} rollback leaves no committed rows.
  */
@@ -57,10 +57,35 @@ class LiveChatMessageDedupeTest {
 
         assertThat(adapter.existsByProviderMsgId(msgId)).isTrue();
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM live_chat_messages WHERE agora_msg_id = ?", Integer.class, msgId))
+                "SELECT count(*) FROM live_chat_messages WHERE provider_msg_id = ?", Integer.class, msgId))
                 .isEqualTo(1);
         // The transaction is still usable after the skipped duplicate.
         assertThat(adapter.findByLiveIdLatest(live.getId(), 10))
                 .extracting(LiveChatMessage::getProviderMsgId).containsExactly(msgId);
+    }
+
+    @Test
+    void schema_dedupesOnAProviderNeutralUniqueConstraint() {
+        assertThat(jdbc.queryForList("""
+                SELECT tc.constraint_name
+                FROM information_schema.table_constraints tc
+                JOIN information_schema.constraint_column_usage ccu
+                  ON ccu.constraint_name = tc.constraint_name
+                WHERE tc.table_name = 'live_chat_messages'
+                  AND tc.constraint_type = 'UNIQUE'
+                  AND ccu.column_name = 'provider_msg_id'
+                """, String.class))
+                .containsExactly("uq_live_chat_provider_msg");
+    }
+
+    @Test
+    void schema_hasNoLegacyAgoraColumns() {
+        assertThat(jdbc.queryForList("""
+                SELECT table_name || '.' || column_name
+                FROM information_schema.columns
+                WHERE (table_name = 'lives' AND column_name IN ('agora_channel_id', 'stream_token'))
+                   OR (table_name = 'live_chat_messages' AND column_name = 'agora_msg_id')
+                """, String.class))
+                .isEmpty();
     }
 }

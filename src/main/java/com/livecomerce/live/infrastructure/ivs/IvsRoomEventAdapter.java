@@ -43,7 +43,7 @@ class IvsRoomEventAdapter implements LiveRoomEventPort {
     @Override
     public boolean publish(Live live, RoomEvent event) {
         if (live.getChatRoomArn() == null) {
-            // Legacy live started on Agora chat: it has no IVS Chat room, so retrying is pointless.
+            // Legacy live created before IVS Chat: it has no chat room, so retrying is pointless.
             // DEBUG, not WARN: it fires on every event (viewer-count included) of such lives.
             log.debug("IVS Chat {} skipped: liveId={} has no chat room", event.type(), live.getId());
             return true;
