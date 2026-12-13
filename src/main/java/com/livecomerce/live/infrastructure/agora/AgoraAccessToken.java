@@ -18,16 +18,6 @@ import java.util.zip.Inflater;
  */
 class AgoraAccessToken {
 
-    public enum PrivilegeRtc {
-        PRIVILEGE_JOIN_CHANNEL(1),
-        PRIVILEGE_PUBLISH_AUDIO_STREAM(2),
-        PRIVILEGE_PUBLISH_VIDEO_STREAM(3),
-        PRIVILEGE_PUBLISH_DATA_STREAM(4);
-
-        public final short intValue;
-        PrivilegeRtc(int value) { intValue = (short) value; }
-    }
-
     public enum PrivilegeRtm {
         PRIVILEGE_LOGIN(1);
 
@@ -36,7 +26,6 @@ class AgoraAccessToken {
     }
 
     private static final String VERSION = "007";
-    public static final short SERVICE_TYPE_RTC = 1;
     public static final short SERVICE_TYPE_RTM = 2;
 
     String appCert = "";
@@ -146,10 +135,6 @@ class AgoraAccessToken {
         Service() {}
         Service(short serviceType) { this.type = serviceType; }
 
-        void addPrivilegeRtc(PrivilegeRtc privilege, int expire) {
-            this.privileges.put(privilege.intValue, expire);
-        }
-
         short getServiceType() { return this.type; }
 
         AgoraByteBuf pack(AgoraByteBuf buf) {
@@ -158,31 +143,6 @@ class AgoraAccessToken {
 
         void unpack(AgoraByteBuf buf) {
             this.privileges = buf.readIntMap();
-        }
-    }
-
-    static class ServiceRtc extends Service {
-        String channelName;
-        String uid;
-
-        ServiceRtc() { this.type = SERVICE_TYPE_RTC; }
-
-        ServiceRtc(String channelName, String uid) {
-            this.type        = SERVICE_TYPE_RTC;
-            this.channelName = channelName;
-            this.uid         = uid;
-        }
-
-        @Override
-        AgoraByteBuf pack(AgoraByteBuf buf) {
-            return super.pack(buf).put(this.channelName).put(this.uid);
-        }
-
-        @Override
-        void unpack(AgoraByteBuf buf) {
-            super.unpack(buf);
-            this.channelName = buf.readString();
-            this.uid         = buf.readString();
         }
     }
 

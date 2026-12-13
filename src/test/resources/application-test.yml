@@ -17,10 +17,6 @@ app:
     stripe:
       webhook-secret: whsec_test_fake_webhook_secret
 
-live:
-  # Production streams video through Amazon IVS.
-  video-provider: ivs
-
 twilio:
   account-sid: test-twilio-account-sid
   auth-token: test-twilio-auth-token

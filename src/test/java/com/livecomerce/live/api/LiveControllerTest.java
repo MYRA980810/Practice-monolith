@@ -48,6 +48,8 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -208,7 +210,21 @@ class LiveControllerTest {
     // --- POST /api/lives/{id}/start ---
 
     @Test
-    void startLive_withValidRequest_returns200() throws Exception {
+    void startLive_withoutBody_returns200() throws Exception {
+        when(startLiveUseCase.startLive(any())).thenReturn(buildLive());
+
+        mvc.perform(post("/api/lives/{id}/start", LIVE_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.live.sellerId").value(SELLER_ID.toString()));
+
+        var captor = ArgumentCaptor.forClass(StartLiveUseCase.StartLiveCommand.class);
+        verify(startLiveUseCase).startLive(captor.capture());
+        assertThat(captor.getValue().liveId()).isEqualTo(LIVE_ID);
+        assertThat(captor.getValue().sellerId()).isEqualTo(SELLER_ID);
+    }
+
+    @Test
+    void startLive_withLegacyRtcUidBody_isIgnoredAndReturns200() throws Exception {
         when(startLiveUseCase.startLive(any())).thenReturn(buildLive());
 
         mvc.perform(post("/api/lives/{id}/start", LIVE_ID)
@@ -221,29 +237,16 @@ class LiveControllerTest {
     }
 
     @Test
-    void startLive_returnsBroadcastCredentials() throws Exception {
+    void startLive_returnsIvsBroadcastCredentialsWithoutAgoraToken() throws Exception {
         var live = buildLive();
-        live.setStreamToken("agora-rtc-token");
         live.setIvsChannel("channel-arn", "rtmps://ingest.example", "key-arn", "sk_secret_value", "https://playback.example");
         when(startLiveUseCase.startLive(any())).thenReturn(live);
 
-        mvc.perform(post("/api/lives/{id}/start", LIVE_ID)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"rtcUid": "user-123"}
-                                """))
+        mvc.perform(post("/api/lives/{id}/start", LIVE_ID))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.streamToken").value("agora-rtc-token"))
+                .andExpect(jsonPath("$", not(hasKey("streamToken"))))
                 .andExpect(jsonPath("$.ivsIngestEndpoint").value("rtmps://ingest.example"))
                 .andExpect(jsonPath("$.ivsStreamKeyValue").value("sk_secret_value"));
-    }
-
-    @Test
-    void startLive_withMissingRtcUid_returns400() throws Exception {
-        mvc.perform(post("/api/lives/{id}/start", LIVE_ID)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isBadRequest());
     }
 
     // --- POST /api/lives/{id}/end ---
@@ -304,7 +307,6 @@ class LiveControllerTest {
     @Test
     void getLive_neverExposesBroadcastCredentials() throws Exception {
         var live = buildLive();
-        live.setStreamToken("agora-rtc-token");
         live.setIvsChannel("channel-arn", "rtmps://ingest.example", "key-arn", "sk_secret_value", "https://playback.example");
         when(loadLivePort.loadById(any())).thenReturn(Optional.of(live));
 
@@ -454,7 +456,6 @@ class LiveControllerTest {
         asBuyer();
         var live = buildLive();
         live.start();
-        live.setStreamToken("agora-rtc-token");
         live.setIvsChannel("channel-arn", "rtmps://ingest.example", "key-arn", "sk_secret_value", "https://playback.example");
         when(loadLivePort.loadByStatus(eq(LiveStatus.LIVE), any()))
                 .thenReturn(new PageImpl<>(List.of(live)));
@@ -526,7 +527,6 @@ class LiveControllerTest {
     void listUpcomingLives_neverExposesCurrentViewersOrBroadcastCredentials() throws Exception {
         asBuyer();
         var live = buildScheduledLive(java.time.Instant.now().plusSeconds(3600));
-        live.setStreamToken("agora-rtc-token");
         when(listUpcomingLivesUseCase.listUpcoming(any()))
                 .thenReturn(new PageImpl<>(List.of(live)));
 

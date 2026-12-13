@@ -3,7 +3,6 @@ package com.livecomerce.live.application;
 import com.livecomerce.live.LiveStartedEvent;
 import com.livecomerce.live.ProfileCompletionPort;
 import com.livecomerce.live.application.port.in.StartLiveUseCase;
-import com.livecomerce.live.application.port.out.AgoraTokenPort;
 import com.livecomerce.live.application.port.out.ChatRoomPort;
 import com.livecomerce.live.application.port.out.LoadLivePort;
 import com.livecomerce.live.application.port.out.LoadSellerFollowerIdsPort;
@@ -40,11 +39,8 @@ public class StartLiveService implements StartLiveUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(StartLiveService.class);
 
-    private static final int TOKEN_TTL_SECONDS = 3600;
-
     private final LoadLivePort              loadLivePort;
     private final SaveLivePort              saveLivePort;
-    private final AgoraTokenPort            agoraTokenPort;
     private final VideoBroadcastPort        videoBroadcastPort;
     private final LoadLiveSubscriptionPort  loadLiveSubscriptionPort;
     private final SaveLiveSubscriptionPort  saveLiveSubscriptionPort;
@@ -53,9 +49,6 @@ public class StartLiveService implements StartLiveUseCase {
     private final SellerIvsChannelPort      sellerIvsChannelPort;
     private final ChatRoomPort              chatRoomPort;
     private final LoadSellerFollowerIdsPort loadSellerFollowerIdsPort;
-
-    @Value("${live.video-provider:agora}")
-    private String videoProvider;
 
     @Value("${" + ChatProvider.PROPERTY + ":" + ChatProvider.DEFAULT + "}")
     private String chatProvider;
@@ -73,20 +66,14 @@ public class StartLiveService implements StartLiveUseCase {
 
         live.start();
 
-        if ("ivs".equals(videoProvider)) {
-            try {
-                var channel = sellerIvsChannelPort.loadBySellerId(live.getSellerId())
-                        .orElseGet(() -> resolveOrCreateChannel(live.getSellerId()));
-                live.setIvsChannel(channel.getChannelArn(), channel.getIngestEndpoint(),
-                        channel.getStreamKeyArn(), channel.getStreamKeyValue(), channel.getPlaybackUrl());
-            } catch (Exception e) {
-                log.error("IVS channel resolution failed for live {}: {}", live.getId(), e.getMessage(), e);
-                throw new VideoProviderUnavailableException("Unable to start video broadcast for live " + live.getId());
-            }
-        } else {
-            var token = agoraTokenPort.generateRtcToken(
-                    live.getAgoraChannelId(), command.rtcUid(), TOKEN_TTL_SECONDS);
-            live.setStreamToken(token);
+        try {
+            var channel = sellerIvsChannelPort.loadBySellerId(live.getSellerId())
+                    .orElseGet(() -> resolveOrCreateChannel(live.getSellerId()));
+            live.setIvsChannel(channel.getChannelArn(), channel.getIngestEndpoint(),
+                    channel.getStreamKeyArn(), channel.getStreamKeyValue(), channel.getPlaybackUrl());
+        } catch (Exception e) {
+            log.error("IVS channel resolution failed for live {}: {}", live.getId(), e.getMessage(), e);
+            throw new VideoProviderUnavailableException("Unable to start video broadcast for live " + live.getId());
         }
 
         // Last external call before saving: every earlier failure leaves no room behind,

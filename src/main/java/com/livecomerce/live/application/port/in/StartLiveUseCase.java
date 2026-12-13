@@ -8,5 +8,5 @@ public interface StartLiveUseCase {
 
     Live startLive(StartLiveCommand command);
 
-    record StartLiveCommand(UUID liveId, UUID sellerId, String rtcUid) {}
+    record StartLiveCommand(UUID liveId, UUID sellerId) {}
 }

@@ -247,15 +247,6 @@ class LiveTest {
         assertThat(live.getStreamEndedAt()).isNull();
     }
 
-    @Test
-    void setStreamToken_setsToken() {
-        var live = Live.create(SELLER_ID, "My Live", null, null, 60);
-
-        live.setStreamToken("agora-rtc-token-xyz");
-
-        assertThat(live.getStreamToken()).isEqualTo("agora-rtc-token-xyz");
-    }
-
     // ── Peak Viewers ──────────────────────────────────────────────────────────
 
     @Test

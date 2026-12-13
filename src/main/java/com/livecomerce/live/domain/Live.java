@@ -34,9 +34,6 @@ public class Live implements Persistable<UUID> {
     @Column(name = "agora_channel_id", unique = true, length = 255)
     private String agoraChannelId;
 
-    @Column(name = "stream_token", columnDefinition = "TEXT")
-    private String streamToken;
-
     @Column(name = "ivs_channel_arn", unique = true, length = 255)
     private String ivsChannelArn;
 
@@ -225,11 +222,6 @@ public class Live implements Persistable<UUID> {
             this.streamEndedAt = null;
             this.updatedAt     = OffsetDateTime.now();
         }
-    }
-
-    public void setStreamToken(String token) {
-        this.streamToken = token;
-        this.updatedAt   = OffsetDateTime.now();
     }
 
     public void setIvsChannel(String channelArn, String ingestEndpoint, String streamKeyArn,

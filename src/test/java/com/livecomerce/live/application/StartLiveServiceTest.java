@@ -3,7 +3,6 @@ package com.livecomerce.live.application;
 import com.livecomerce.live.LiveStartedEvent;
 import com.livecomerce.live.ProfileCompletionPort;
 import com.livecomerce.live.application.port.in.StartLiveUseCase.StartLiveCommand;
-import com.livecomerce.live.application.port.out.AgoraTokenPort;
 import com.livecomerce.live.application.port.out.ChatRoomPort;
 import com.livecomerce.live.application.port.out.LoadLivePort;
 import com.livecomerce.live.application.port.out.LoadSellerFollowerIdsPort;
@@ -32,7 +31,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -41,7 +39,6 @@ class StartLiveServiceTest {
 
     @Mock LoadLivePort                loadLivePort;
     @Mock SaveLivePort                saveLivePort;
-    @Mock AgoraTokenPort              agoraTokenPort;
     @Mock VideoBroadcastPort          videoBroadcastPort;
     @Mock LoadLiveSubscriptionPort    loadLiveSubscriptionPort;
     @Mock SaveLiveSubscriptionPort    saveLiveSubscriptionPort;
@@ -64,19 +61,25 @@ class StartLiveServiceTest {
         return Live.create(SELLER_ID, "My Live", null, null, 60);
     }
 
+    /** The seller already owns an IVS channel, so the start reuses it without calling AWS. */
+    private void stubExistingIvsChannel() {
+        var handle = new ChannelHandle("arn:ivs:existing", "rtmps://existing", "arn:ivs:existing-key",
+                "sk_existing_key", "https://existing.playback.url");
+        when(sellerIvsChannelPort.loadBySellerId(SELLER_ID))
+                .thenReturn(Optional.of(SellerIvsChannel.create(SELLER_ID, handle)));
+    }
+
     @Test
-    void startLive_generatesTokenAndSetsStreamToken() {
+    void startLive_withAgoraChatProvider_startsOnIvsAndNeverCreatesChatRoom() {
         var live = scheduledLive();
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
-        when(agoraTokenPort.generateRtcToken(anyString(), anyString(), anyInt())).thenReturn("agora-token-abc");
+        stubExistingIvsChannel();
         when(saveLivePort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        var cmd    = new StartLiveCommand(live.getId(), SELLER_ID, "uid-42");
-        var result = sut.startLive(cmd);
+        var result = sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID));
 
         assertThat(result.getStatus()).isEqualTo(LiveStatus.LIVE);
-        assertThat(result.getStreamToken()).isEqualTo("agora-token-abc");
-        verify(agoraTokenPort).generateRtcToken(live.getAgoraChannelId(), "uid-42", 3600);
+        assertThat(result.getIvsChannelArn()).isEqualTo("arn:ivs:existing");
         verifyNoInteractions(videoBroadcastPort);
         verifyNoInteractions(chatRoomPort);
         assertThat(result.getChatRoomArn()).isNull();
@@ -86,7 +89,7 @@ class StartLiveServiceTest {
     void startLive_withIvsChatProvider_createsChatRoomAndStoresArn() {
         var live = ivsChatLive();
 
-        var result = sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID, "uid-42"));
+        var result = sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID));
 
         assertThat(result.getChatRoomArn()).isEqualTo(CHAT_ROOM_ARN);
         verify(chatRoomPort).createRoom(live.getId(), SELLER_ID);
@@ -98,11 +101,11 @@ class StartLiveServiceTest {
 
         var live = scheduledLive();
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
-        when(agoraTokenPort.generateRtcToken(anyString(), anyString(), anyInt())).thenReturn("token");
+        stubExistingIvsChannel();
         when(chatRoomPort.createRoom(live.getId(), SELLER_ID))
                 .thenThrow(new ChatProviderUnavailableException("IVS Chat down", new RuntimeException()));
 
-        var cmd = new StartLiveCommand(live.getId(), SELLER_ID, "uid-42");
+        var cmd = new StartLiveCommand(live.getId(), SELLER_ID);
 
         assertThatThrownBy(() -> sut.startLive(cmd))
                 .isInstanceOf(ChatProviderUnavailableException.class);
@@ -111,14 +114,13 @@ class StartLiveServiceTest {
 
     @Test
     void startLive_withIvsChatProvider_whenVideoChannelFails_neverCreatesChatRoom() {
-        ReflectionTestUtils.setField(sut, "videoProvider", "ivs");
         ReflectionTestUtils.setField(sut, "chatProvider", "ivs");
 
         var live = scheduledLive();
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
         when(sellerIvsChannelPort.loadBySellerId(SELLER_ID)).thenThrow(new RuntimeException("IVS down"));
 
-        var cmd = new StartLiveCommand(live.getId(), SELLER_ID, "uid-42");
+        var cmd = new StartLiveCommand(live.getId(), SELLER_ID);
 
         assertThatThrownBy(() -> sut.startLive(cmd))
                 .isInstanceOf(VideoProviderUnavailableException.class);
@@ -130,7 +132,7 @@ class StartLiveServiceTest {
         var live = ivsChatLive();
 
         completeTransaction(TransactionSynchronization.STATUS_ROLLED_BACK,
-                () -> sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID, "uid-42")));
+                () -> sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID)));
 
         verify(chatRoomPort).deleteRoom(CHAT_ROOM_ARN);
     }
@@ -140,7 +142,7 @@ class StartLiveServiceTest {
         var live = ivsChatLive();
 
         completeTransaction(TransactionSynchronization.STATUS_COMMITTED,
-                () -> sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID, "uid-42")));
+                () -> sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID)));
 
         verify(chatRoomPort, never()).deleteRoom(anyString());
     }
@@ -151,16 +153,16 @@ class StartLiveServiceTest {
         doThrow(new RuntimeException("IVS Chat down")).when(chatRoomPort).deleteRoom(CHAT_ROOM_ARN);
 
         assertThatCode(() -> completeTransaction(TransactionSynchronization.STATUS_ROLLED_BACK,
-                () -> sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID, "uid-42"))))
+                () -> sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID))))
                 .doesNotThrowAnyException();
     }
 
-    /** Scheduled live whose start succeeds with chat-provider=ivs and the Agora video provider. */
+    /** Scheduled live whose start succeeds with chat-provider=ivs on the seller's existing IVS channel. */
     private Live ivsChatLive() {
         ReflectionTestUtils.setField(sut, "chatProvider", "ivs");
         var live = scheduledLive();
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
-        when(agoraTokenPort.generateRtcToken(anyString(), anyString(), anyInt())).thenReturn("token");
+        stubExistingIvsChannel();
         when(chatRoomPort.createRoom(live.getId(), SELLER_ID)).thenReturn(CHAT_ROOM_ARN);
         when(saveLivePort.save(any())).thenAnswer(inv -> inv.getArgument(0));
         return live;
@@ -179,9 +181,7 @@ class StartLiveServiceTest {
     }
 
     @Test
-    void startLive_withIvsProvider_createsIvsChannelAndSkipsAgora() {
-        ReflectionTestUtils.setField(sut, "videoProvider", "ivs");
-
+    void startLive_whenSellerHasNoChannel_createsIvsChannel() {
         var live = scheduledLive();
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
         when(sellerIvsChannelPort.loadBySellerId(SELLER_ID)).thenReturn(Optional.empty());
@@ -191,7 +191,7 @@ class StartLiveServiceTest {
         when(sellerIvsChannelPort.trySave(any())).thenReturn(true);
         when(saveLivePort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        var cmd    = new StartLiveCommand(live.getId(), SELLER_ID, "uid-42");
+        var cmd    = new StartLiveCommand(live.getId(), SELLER_ID);
         var result = sut.startLive(cmd);
 
         assertThat(result.getStatus()).isEqualTo(LiveStatus.LIVE);
@@ -200,16 +200,12 @@ class StartLiveServiceTest {
         assertThat(result.getIvsStreamKeyArn()).isEqualTo("arn:ivs:key");
         assertThat(result.getIvsStreamKeyValue()).isEqualTo("sk_stream_key");
         assertThat(result.getIvsPlaybackUrl()).isEqualTo("https://playback.url");
-        assertThat(result.getStreamToken()).isNull();
         verify(videoBroadcastPort).createChannel("seller-" + SELLER_ID);
         verify(sellerIvsChannelPort).trySave(any());
-        verifyNoInteractions(agoraTokenPort);
     }
 
     @Test
-    void startLive_withIvsProvider_whenChannelAlreadyExistsForSeller_reusesItAndNeverCallsCreateChannel() {
-        ReflectionTestUtils.setField(sut, "videoProvider", "ivs");
-
+    void startLive_whenChannelAlreadyExistsForSeller_reusesItAndNeverCallsCreateChannel() {
         var live = scheduledLive();
         var existingHandle = new ChannelHandle("arn:ivs:existing", "rtmps://existing", "arn:ivs:existing-key",
                 "sk_existing_key", "https://existing.playback.url");
@@ -218,7 +214,7 @@ class StartLiveServiceTest {
         when(sellerIvsChannelPort.loadBySellerId(SELLER_ID)).thenReturn(Optional.of(existingChannel));
         when(saveLivePort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        var cmd    = new StartLiveCommand(live.getId(), SELLER_ID, "uid-42");
+        var cmd    = new StartLiveCommand(live.getId(), SELLER_ID);
         var result = sut.startLive(cmd);
 
         assertThat(result.getIvsChannelArn()).isEqualTo("arn:ivs:existing");
@@ -227,9 +223,7 @@ class StartLiveServiceTest {
     }
 
     @Test
-    void startLive_withIvsProvider_whenTrySaveLosesRace_reloadsWinningChannel() {
-        ReflectionTestUtils.setField(sut, "videoProvider", "ivs");
-
+    void startLive_whenTrySaveLosesRace_reloadsWinningChannel() {
         var live = scheduledLive();
         var createdHandle = new ChannelHandle("arn:ivs:created", "rtmps://created", "arn:ivs:created-key",
                 "sk_created_key", "https://created.playback.url");
@@ -244,7 +238,7 @@ class StartLiveServiceTest {
         when(sellerIvsChannelPort.trySave(any())).thenReturn(false);
         when(saveLivePort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        var cmd    = new StartLiveCommand(live.getId(), SELLER_ID, "uid-42");
+        var cmd    = new StartLiveCommand(live.getId(), SELLER_ID);
         var result = sut.startLive(cmd);
 
         assertThat(result.getIvsChannelArn()).isEqualTo("arn:ivs:winner");
@@ -256,16 +250,14 @@ class StartLiveServiceTest {
     }
 
     @Test
-    void startLive_withIvsProvider_whenCreateChannelFails_throwsVideoProviderUnavailableAndDoesNotSave() {
-        ReflectionTestUtils.setField(sut, "videoProvider", "ivs");
-
+    void startLive_whenCreateChannelFails_throwsVideoProviderUnavailableAndDoesNotSave() {
         var live = scheduledLive();
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
         when(sellerIvsChannelPort.loadBySellerId(SELLER_ID)).thenReturn(Optional.empty());
         when(videoBroadcastPort.createChannel("seller-" + SELLER_ID))
                 .thenThrow(new RuntimeException("AWS IVS throttled"));
 
-        var cmd = new StartLiveCommand(live.getId(), SELLER_ID, "uid-42");
+        var cmd = new StartLiveCommand(live.getId(), SELLER_ID);
 
         assertThatThrownBy(() -> sut.startLive(cmd))
                 .isInstanceOf(VideoProviderUnavailableException.class);
@@ -278,7 +270,7 @@ class StartLiveServiceTest {
         var wrongSeller = UUID.randomUUID();
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
 
-        var cmd = new StartLiveCommand(live.getId(), wrongSeller, "uid-42");
+        var cmd = new StartLiveCommand(live.getId(), wrongSeller);
 
         assertThatThrownBy(() -> sut.startLive(cmd))
                 .isInstanceOf(LiveNotOwnedBySellerException.class);
@@ -289,7 +281,7 @@ class StartLiveServiceTest {
         var liveId = UUID.randomUUID();
         when(loadLivePort.loadById(liveId)).thenReturn(Optional.empty());
 
-        var cmd = new StartLiveCommand(liveId, SELLER_ID, "uid-42");
+        var cmd = new StartLiveCommand(liveId, SELLER_ID);
 
         assertThatThrownBy(() -> sut.startLive(cmd))
                 .isInstanceOf(LiveNotFoundException.class);
@@ -298,12 +290,11 @@ class StartLiveServiceTest {
     @Test
     void startLive_notScheduledStatus_throwsInvalidLiveState() {
         var live = scheduledLive();
-        live.start(); // already started — token is already set
-        live.setStreamToken("prev-token");
+        live.start(); // already started
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
-        // NOTE: agoraTokenPort is NOT stubbed — live.start() throws before token generation
+        // NOTE: the IVS channel is NOT stubbed — live.start() throws before channel resolution
 
-        var cmd = new StartLiveCommand(live.getId(), SELLER_ID, "uid-42");
+        var cmd = new StartLiveCommand(live.getId(), SELLER_ID);
 
         assertThatThrownBy(() -> sut.startLive(cmd))
                 .isInstanceOf(InvalidLiveStateException.class);
@@ -316,12 +307,12 @@ class StartLiveServiceTest {
         var subscriber1 = UUID.randomUUID();
         var subscriber2 = UUID.randomUUID();
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
-        when(agoraTokenPort.generateRtcToken(anyString(), anyString(), anyInt())).thenReturn("token");
+        stubExistingIvsChannel();
         when(saveLivePort.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(loadLiveSubscriptionPort.loadSubscriberIdsByLiveId(live.getId()))
                 .thenReturn(List.of(subscriber1, subscriber2));
 
-        sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID, "uid-1"));
+        sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID));
 
         var captor = ArgumentCaptor.forClass(LiveStartedEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
@@ -336,11 +327,11 @@ class StartLiveServiceTest {
     void startLive_withNoSubscribers_publishesEventWithEmptyList() {
         var live = scheduledLive();
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
-        when(agoraTokenPort.generateRtcToken(anyString(), anyString(), anyInt())).thenReturn("token");
+        stubExistingIvsChannel();
         when(saveLivePort.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(loadLiveSubscriptionPort.loadSubscriberIdsByLiveId(live.getId())).thenReturn(List.of());
 
-        sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID, "uid-1"));
+        sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID));
 
         var captor = ArgumentCaptor.forClass(LiveStartedEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
@@ -355,14 +346,14 @@ class StartLiveServiceTest {
         var both           = UUID.randomUUID();
         var followerOnly   = UUID.randomUUID();
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
-        when(agoraTokenPort.generateRtcToken(anyString(), anyString(), anyInt())).thenReturn("token");
+        stubExistingIvsChannel();
         when(saveLivePort.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(loadLiveSubscriptionPort.loadSubscriberIdsByLiveId(live.getId()))
                 .thenReturn(List.of(subscriberOnly, both));
         when(loadSellerFollowerIdsPort.loadFollowerIds(SELLER_ID))
                 .thenReturn(List.of(both, followerOnly, SELLER_ID));
 
-        sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID, "uid-1"));
+        sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID));
 
         var captor = ArgumentCaptor.forClass(LiveStartedEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
@@ -377,12 +368,12 @@ class StartLiveServiceTest {
         var live = scheduledLive();
         var follower = UUID.randomUUID();
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
-        when(agoraTokenPort.generateRtcToken(anyString(), anyString(), anyInt())).thenReturn("token");
+        stubExistingIvsChannel();
         when(saveLivePort.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(loadLiveSubscriptionPort.loadSubscriberIdsByLiveId(live.getId())).thenReturn(List.of());
         when(loadSellerFollowerIdsPort.loadFollowerIds(SELLER_ID)).thenReturn(List.of(follower));
 
-        sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID, "uid-1"));
+        sut.startLive(new StartLiveCommand(live.getId(), SELLER_ID));
 
         var captor = ArgumentCaptor.forClass(LiveStartedEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
@@ -395,7 +386,7 @@ class StartLiveServiceTest {
         when(loadLivePort.loadById(live.getId())).thenReturn(Optional.of(live));
         when(profileCompletionPort.isProfileComplete(SELLER_ID)).thenReturn(false);
 
-        var cmd = new StartLiveCommand(live.getId(), SELLER_ID, "uid-42");
+        var cmd = new StartLiveCommand(live.getId(), SELLER_ID);
 
         assertThatThrownBy(() -> sut.startLive(cmd))
                 .isInstanceOf(ProfileIncompleteException.class);
