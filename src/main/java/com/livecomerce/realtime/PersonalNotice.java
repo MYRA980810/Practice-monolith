@@ -1,5 +1,8 @@
 package com.livecomerce.realtime;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.UUID;
@@ -18,6 +21,8 @@ import java.util.UUID;
  * @param read      whether it is already read
  * @param payload   per-type payload, unchanged
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record PersonalNotice(UUID userId, UUID id, long seq, String type, UUID liveId,
-                             OffsetDateTime createdAt, boolean read, Map<String, Object> payload) {
+                             @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime createdAt,
+                             boolean read, Map<String, Object> payload) {
 }
