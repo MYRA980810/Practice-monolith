@@ -2,11 +2,14 @@ package com.livecomerce.notification.application;
 
 import com.livecomerce.live.LiveOrderConfirmedEvent;
 import com.livecomerce.notification.application.port.out.SaveNotificationPort;
+import com.livecomerce.realtime.PersonalNotice;
+import com.livecomerce.realtime.PersonalNoticePublisher;
 import com.livecomerce.testsupport.PostgresTestcontainer;
 import com.livecomerce.testsupport.RedisTestcontainer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
@@ -16,6 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -30,6 +34,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -58,6 +64,8 @@ class LiveOrderEventListenerIntegrationTest {
     @Autowired ApplicationContext        context;
 
     @MockitoSpyBean SaveNotificationPort saveNotificationPort;
+    /** The realtime module is not part of this module test; the real adapters are covered in their own tests. */
+    @MockitoBean PersonalNoticePublisher personalNoticePublisher;
 
     private UUID sellerId;
     private UUID liveId;
@@ -94,6 +102,24 @@ class LiveOrderEventListenerIntegrationTest {
                 Long.class, sellerId)).isEqualTo(1);
     }
 
+    /** The native insert leaves seq to the database: the live notice must still carry it, once committed. */
+    @Test
+    void committedPurchase_publishesTheNoticeLiveOnce_withTheSeqTheDatabaseAssigned() {
+        var event = event();
+
+        transactionTemplate.executeWithoutResult(status -> eventPublisher.publishEvent(event));
+
+        await().atMost(TIMEOUT).until(() -> publicationCompleted(event));
+        var captor = ArgumentCaptor.forClass(PersonalNotice.class);
+        verify(personalNoticePublisher, times(1)).publish(captor.capture());
+        var notice = captor.getValue();
+        assertThat(notice.userId()).isEqualTo(sellerId);
+        assertThat(notice.type()).isEqualTo("order-confirmed");
+        assertThat(notice.seq()).isEqualTo(jdbc.queryForObject(
+                "SELECT seq FROM notifications WHERE dedupe_key = ?", Long.class, LiveOrderEventListener.dedupeKey(event)));
+        assertThat(notice.payload()).containsEntry("orderId", event.orderId().toString());
+    }
+
     @Test
     void purchaseRolledBackAfterPublishing_persistsNoNotification() {
         var rolledBack = event();
@@ -109,6 +135,7 @@ class LiveOrderEventListenerIntegrationTest {
         await().atMost(TIMEOUT).until(() -> publicationCompleted(committed));
 
         assertThat(notificationsFor(rolledBack)).isZero();
+        verify(personalNoticePublisher, times(1)).publish(any());
         assertThat(publicationsFor(rolledBack)).isZero();
         assertThat(notificationsFor(committed)).isEqualTo(1);
     }
@@ -124,10 +151,12 @@ class LiveOrderEventListenerIntegrationTest {
         await().atMost(TIMEOUT).untilAsserted(() -> verify(saveNotificationPort, atLeastOnce()).saveIfAbsent(any()));
         await().atMost(TIMEOUT).until(() -> publicationsFor(event) == 1 && !publicationCompleted(event));
         assertThat(notificationsFor(event)).isZero();
+        verify(personalNoticePublisher, never()).publish(any());
 
         runRetryJob();
         await().atMost(TIMEOUT).until(() -> publicationCompleted(event));
         assertThat(notificationsFor(event)).isEqualTo(1);
+        verify(personalNoticePublisher, times(1)).publish(any());
 
         // A second resubmission of the (already delivered) event never duplicates it.
         doCallRealMethod().when(saveNotificationPort).saveIfAbsent(any());
@@ -136,6 +165,7 @@ class LiveOrderEventListenerIntegrationTest {
         runRetryJob();
         await().atMost(TIMEOUT).until(() -> publicationCompleted(event));
         assertThat(notificationsFor(event)).isEqualTo(1);
+        verify(personalNoticePublisher, times(1)).publish(any()); // a duplicate is not published again
     }
 
     private void runRetryJob() {
