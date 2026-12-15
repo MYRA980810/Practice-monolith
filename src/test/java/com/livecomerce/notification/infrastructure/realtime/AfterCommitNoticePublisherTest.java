@@ -16,6 +16,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Map;
@@ -27,6 +28,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -115,18 +117,47 @@ class AfterCommitNoticePublisherTest {
     }
 
     @Test
-    void publisherFailureOnOne_doesNotStopTheNext() {
-        var first = notification(UUID.randomUUID(), 1L);
-        var second = notification(UUID.randomUUID(), 2L);
-        doThrow(new IllegalStateException("boom")).when(publisher)
-                .publish(org.mockito.ArgumentMatchers.argThat(n -> n.id().equals(first.getId())));
-
+    void manyNotificationsOfOneTransaction_registerASingleSynchronization() {
         transaction.executeWithoutResult(status -> {
-            sut.publishAfterCommit(first);
-            sut.publishAfterCommit(second);
+            for (long seq = 1; seq <= 50; seq++) sut.publishAfterCommit(notification(UUID.randomUUID(), seq));
+
+            assertThat(TransactionSynchronizationManager.getSynchronizations()).hasSize(1);
         });
 
+        verify(publisher, times(50)).publish(any());
+    }
+
+    /** Redis down: every publish would wait for the client timeout, so the first failure ends the batch. */
+    @Test
+    void firstTransportFailure_stopsTheBatch_countsTheSkippedOnes_andNeverPropagates() {
+        var first = notification(UUID.randomUUID(), 1L);
+        var second = notification(UUID.randomUUID(), 2L);
+        var third = notification(UUID.randomUUID(), 3L);
+        doThrow(new IllegalStateException("redis down")).when(publisher).publish(any());
+
+        assertThatCode(() -> transaction.executeWithoutResult(status -> {
+            sut.publishAfterCommit(first);
+            sut.publishAfterCommit(second);
+            sut.publishAfterCommit(third);
+        })).doesNotThrowAnyException();
+
+        verify(publisher, times(1)).publish(any());
+        assertThat(meterRegistry.get("notification.realtime.publish.failures").counter().count()).isEqualTo(3.0);
+    }
+
+    @Test
+    void separateTransactions_haveIndependentBatches() {
+        doThrow(new IllegalStateException("redis down")).doNothing().when(publisher).publish(any());
+        var second = notification(UUID.randomUUID(), 2L);
+
+        transaction.executeWithoutResult(status -> {
+            sut.publishAfterCommit(notification(UUID.randomUUID(), 1L));
+            sut.publishAfterCommit(notification(UUID.randomUUID(), 11L));
+        });
+        transaction.executeWithoutResult(status -> sut.publishAfterCommit(second));
+
         verify(publisher).publish(org.mockito.ArgumentMatchers.argThat(n -> n.id().equals(second.getId())));
+        verify(publisher, times(2)).publish(any());
     }
 
     @Test

@@ -12,6 +12,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Publishes each notification to {@link PersonalNoticePublisher} right after the transaction that
  * saved it commits, so a notice never reaches a client before its row is visible, nor ever for a
@@ -42,32 +45,71 @@ class AfterCommitNoticePublisher implements PublishNoticePort {
     public void publishAfterCommit(Notification notification) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             // No surrounding transaction: the save committed on its own already.
-            publish(notification);
+            publishBatch(List.of(notification));
             return;
         }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                publish(notification);
-            }
-        });
+        batchOfCurrentTransaction().add(notification);
     }
 
-    private void publish(Notification notification) {
-        try {
+    /**
+     * One batch, hence one synchronization, per transaction: a live with many subscribers saves one
+     * notification each in a single transaction.
+     */
+    private Batch batchOfCurrentTransaction() {
+        for (var synchronization : TransactionSynchronizationManager.getSynchronizations()) {
+            if (synchronization instanceof Batch batch && batch.owner() == this) {
+                return batch;
+            }
+        }
+        var batch = new Batch();
+        TransactionSynchronizationManager.registerSynchronization(batch);
+        return batch;
+    }
+
+    /**
+     * Publishes in save order and stops at the first transport failure: with the transport down every
+     * further publish would only wait for the client timeout, stalling the listener thread. The rest
+     * are counted as failed and recovered by replay on reconnect.
+     */
+    private void publishBatch(List<Notification> notifications) {
+        for (int i = 0; i < notifications.size(); i++) {
+            var notification = notifications.get(i);
             var seq = notification.getSeq();
             if (seq == null) {
                 failures.increment();
                 log.warn("Notification {} has no seq after commit; not published live", notification.getId());
+                continue;
+            }
+            try {
+                publisher.publish(new PersonalNotice(notification.getUserId(), notification.getId(), seq,
+                        notification.getType(), notification.getLiveId(), notification.getCreatedAt(),
+                        notification.isRead(), notification.getPayload()));
+            } catch (RuntimeException e) {
+                int notPublished = notifications.size() - i;
+                failures.increment(notPublished);
+                log.warn("Live publication failed; {} notification(s) not published live, first {} "
+                        + "(recovered by replay on reconnect): {}",
+                        notPublished, notification.getId(), e.getMessage());
                 return;
             }
-            publisher.publish(new PersonalNotice(notification.getUserId(), notification.getId(), seq,
-                    notification.getType(), notification.getLiveId(), notification.getCreatedAt(),
-                    notification.isRead(), notification.getPayload()));
-        } catch (RuntimeException e) {
-            failures.increment();
-            log.warn("Notification {} not published live (recovered by replay on reconnect): {}",
-                    notification.getId(), e.getMessage());
+        }
+    }
+
+    private final class Batch implements TransactionSynchronization {
+
+        private final List<Notification> notifications = new ArrayList<>();
+
+        AfterCommitNoticePublisher owner() {
+            return AfterCommitNoticePublisher.this;
+        }
+
+        void add(Notification notification) {
+            notifications.add(notification);
+        }
+
+        @Override
+        public void afterCommit() {
+            publishBatch(notifications);
         }
     }
 }
