@@ -12,4 +12,7 @@ public interface LoadNotificationPort {
     Page<Notification> loadByUserId(UUID userId, Pageable pageable);
 
     Optional<Notification> loadById(UUID id);
+
+    /** Highest {@code seq} among the user's notifications; {@code 0} when there are none. */
+    long maxSeqByUserId(UUID userId);
 }

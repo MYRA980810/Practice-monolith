@@ -68,8 +68,11 @@ spring:
 
   mvc:
     async:
-      # Async requests are the live feed SSE stream: same as live.feed.sse.timeout-ms so the
-      # container never times it out before the emitter does.
+      # Fallback for async requests whose handler sets no timeout of its own. Both SSE streams
+      # (legacy live feed and /api/stream) create their SseEmitter with an explicit timeout
+      # (live.feed.sse.timeout-ms / realtime.stream.timeout-ms), and Spring MVC applies the
+      # emitter's timeout to that request, overriding this value. WU4 PR F removes live.feed.sse.*:
+      # re-point this to ${realtime.stream.timeout-ms} there, or the placeholder breaks at startup.
       request-timeout: ${live.feed.sse.timeout-ms}
 
   kafka:
@@ -204,6 +207,18 @@ live:
       # feed (e.g. Redis down): base plus random jitter up to the second value, so clients back off.
       handshake-retry-ms: ${LIVE_FEED_SSE_HANDSHAKE_RETRY_MS:15000}
       handshake-retry-jitter-ms: ${LIVE_FEED_SSE_HANDSHAKE_RETRY_JITTER_MS:5000}
+
+realtime:
+  stream:
+    # GET /api/stream (unified per-user stream). Each value defaults to its live.feed.sse.* twin
+    # (see there); timeout-ms is the emitter's own timeout and overrides spring.mvc.async.request-timeout.
+    timeout-ms: ${REALTIME_STREAM_TIMEOUT_MS:${live.feed.sse.timeout-ms}}
+    ping-ms: ${REALTIME_STREAM_PING_MS:${live.feed.sse.ping-ms}}
+    virtual-threads: ${REALTIME_STREAM_VIRTUAL_THREADS:${live.feed.sse.virtual-threads}}
+    # Counted apart from the legacy feed stream's cap while both endpoints exist.
+    max-connections-per-user: ${REALTIME_STREAM_MAX_CONNECTIONS_PER_USER:${live.feed.sse.max-connections-per-user}}
+    handshake-retry-ms: ${REALTIME_STREAM_HANDSHAKE_RETRY_MS:${live.feed.sse.handshake-retry-ms}}
+    handshake-retry-jitter-ms: ${REALTIME_STREAM_HANDSHAKE_RETRY_JITTER_MS:${live.feed.sse.handshake-retry-jitter-ms}}
 
 seller:
   directory:
