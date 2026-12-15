@@ -3,8 +3,6 @@ package com.livecomerce.notification.application;
 import com.livecomerce.live.LiveCancelledEvent;
 import com.livecomerce.live.LiveReconnectingEvent;
 import com.livecomerce.live.LiveStartedEvent;
-import com.livecomerce.notification.application.port.out.SaveNotificationPort;
-import com.livecomerce.notification.domain.Notification;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -16,7 +14,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class LiveEventListener {
 
-    private final SaveNotificationPort saveNotificationPort;
+    private final NotificationCreator notificationCreator;
 
     @ApplicationModuleListener
     public void on(LiveStartedEvent event) {
@@ -71,7 +69,6 @@ public class LiveEventListener {
 
     private void notifySubscriber(UUID subscriberId, String type, UUID liveId,
                                    Map<String, Object> payload) {
-        var notification = Notification.create(subscriberId, type, liveId, payload);
-        saveNotificationPort.save(notification);
+        notificationCreator.create(subscriberId, type, liveId, payload);
     }
 }

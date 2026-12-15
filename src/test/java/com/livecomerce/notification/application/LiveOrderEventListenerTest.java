@@ -1,12 +1,14 @@
 package com.livecomerce.notification.application;
 
 import com.livecomerce.live.LiveOrderConfirmedEvent;
+import com.livecomerce.notification.application.port.out.LoadNotificationPort;
+import com.livecomerce.notification.application.port.out.PublishNoticePort;
 import com.livecomerce.notification.application.port.out.SaveNotificationPort;
 import com.livecomerce.notification.domain.Notification;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -25,7 +27,14 @@ import static org.mockito.Mockito.when;
 class LiveOrderEventListenerTest {
 
     @Mock SaveNotificationPort         saveNotificationPort;
-    @InjectMocks LiveOrderEventListener sut;
+    @Mock LoadNotificationPort   loadNotificationPort;
+    @Mock PublishNoticePort      publishNoticePort;
+    LiveOrderEventListener sut;
+
+    @BeforeEach
+    void setUp() {
+        sut = new LiveOrderEventListener(new NotificationCreator(saveNotificationPort, loadNotificationPort, publishNoticePort));
+    }
 
     private static final UUID ORDER_ID        = UUID.randomUUID();
     private static final UUID LIVE_ID         = UUID.randomUUID();
