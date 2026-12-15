@@ -1,6 +1,8 @@
 package com.livecomerce.realtime.api;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -9,6 +11,8 @@ import com.livecomerce.realtime.FeedFrameSink;
 import com.livecomerce.realtime.FeedSnapshotFrame;
 import com.livecomerce.realtime.FeedSnapshotSource;
 import com.livecomerce.realtime.NotificationCursorSource;
+import com.livecomerce.realtime.PersonalNotice;
+import com.livecomerce.realtime.application.port.in.DeliverPersonalNoticeUseCase;
 import com.livecomerce.realtime.domain.StreamCursor;
 import com.livecomerce.realtime.infrastructure.RealtimeStreamProperties;
 import io.micrometer.core.instrument.Counter;
@@ -28,6 +32,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter.SseEvent
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +47,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -63,16 +69,26 @@ import java.util.function.Supplier;
  * connection; a feed {@code resync} is sent without {@code id:} and closes the connection; a BUYER
  * handshake that can't read the feed ends with a {@code resync} carrying a jittered {@code retry:}
  * (D6); at most {@code realtime.stream.max-connections-per-user} connections per user here.
+ *
+ * <p>Personal notices ({@link #deliverNotice}) go through the same executor, so they keep arrival
+ * order and interleave with feed frames in the order they were handed over. They reach every
+ * connection of the owner, BUYER or SELLER. A connection's notice cursor {@code n} is
+ * {@code max(n, seq)} and moves <em>only</em> when the notice was actually written to that
+ * connection (R6): a failed send, another user's notice or a closed connection leave it alone.
+ * Notices are never skipped for having {@code seq <= n}: {@code seq} is assigned at insert, not at
+ * commit, so a lower {@code seq} can legitimately commit (and arrive) after a higher one; the
+ * client deduplicates by the envelope's {@code id}.
  */
 @Component
 @EnableConfigurationProperties(RealtimeStreamProperties.class)
-class RealtimeConnectionRegistry implements FeedFrameSink {
+class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNoticeUseCase {
 
     enum StreamRole { BUYER, SELLER }
 
     static final String SNAPSHOT_EVENT = "snapshot";
     static final String READY_EVENT    = "ready";
     static final String RESYNC_EVENT   = "resync";
+    static final String NOTIFICATION_EVENT = "notification";
     /** Same payload the legacy stream sends when its handshake can't read the feed. */
     static final String HANDSHAKE_RESYNC_JSON = "{\"type\":\"resync\",\"seq\":0}";
 
@@ -87,10 +103,11 @@ class RealtimeConnectionRegistry implements FeedFrameSink {
     private final int                      maxConnectionsPerUser;
     private final long                     handshakeRetryMs;
     private final LongSupplier             handshakeRetryJitter;
-    private final Set<Connection>          connections        = ConcurrentHashMap.newKeySet();
+    final Set<Connection>                   connections        = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Integer>       connectionsPerUser = new ConcurrentHashMap<>();
     private final AtomicInteger            queuedBroadcasts   = new AtomicInteger();
     private final Counter                  eventsSent;
+    private final Counter                  noticesSent;
     private final Counter                  sendFailures;
     private final Counter                  handshakeFailures;
     private final Timer                    broadcastTimer;
@@ -134,6 +151,9 @@ class RealtimeConnectionRegistry implements FeedFrameSink {
                 .register(meterRegistry);
         this.eventsSent = Counter.builder("realtime.stream.events.sent")
                 .description("Feed frames written to unified stream connections")
+                .register(meterRegistry);
+        this.noticesSent = Counter.builder("realtime.stream.notices.sent")
+                .description("Personal notices written to unified stream connections")
                 .register(meterRegistry);
         this.sendFailures = Counter.builder("realtime.stream.send.failures")
                 .description("Unified stream connections dropped after a failed send or ping")
@@ -255,6 +275,20 @@ class RealtimeConnectionRegistry implements FeedFrameSink {
         }
     }
 
+    @Override
+    public void deliverNotice(PersonalNotice notice) {
+        queuedBroadcasts.incrementAndGet();
+        try {
+            executor.execute(() -> {
+                queuedBroadcasts.decrementAndGet();
+                broadcastNotice(notice);
+            });
+        } catch (RejectedExecutionException e) {
+            queuedBroadcasts.decrementAndGet();
+            log.debug("Notice seq {} not sent: unified stream executor is shut down", notice.seq());
+        }
+    }
+
     /** Heartbeat to every connection, BUYER or SELLER: keeps proxies from idling it out and drops the dead ones. */
     void ping() {
         connections.forEach(connection -> {
@@ -275,6 +309,27 @@ class RealtimeConnectionRegistry implements FeedFrameSink {
                 drop(connection, e);
             }
         });
+    }
+
+    /** Filters by owner locally: every instance receives every notice, only the owner's connections get it. */
+    private void broadcastNotice(PersonalNotice notice) {
+        var targets = connections.stream().filter(connection -> connection.userId.equals(notice.userId())).toList();
+        if (targets.isEmpty()) return;
+        String json;
+        try {
+            json = toJson(new NoticeEnvelope(notice.id(), notice.seq(), notice.type(), notice.liveId(),
+                    notice.createdAt(), notice.read(), notice.payload()));
+        } catch (RuntimeException e) {
+            log.warn("Notice {} (seq {}) not sent: {}", notice.id(), notice.seq(), e.getMessage());
+            return;
+        }
+        for (var connection : targets) {
+            try {
+                connection.deliverNotice(notice.seq(), json);
+            } catch (RuntimeException e) {
+                drop(connection, e);
+            }
+        }
     }
 
     private boolean reserveSlot(UUID userId) {
@@ -315,15 +370,22 @@ class RealtimeConnectionRegistry implements FeedFrameSink {
     @JsonPropertyOrder({"feedVersion", "notificationCursor", "replayed", "truncated"})
     record Ready(@Nullable Long feedVersion, long notificationCursor, int replayed, boolean truncated) {}
 
+    /** {@code data:} of the {@code notification} event: the notification response plus {@code seq}, without the owner (contract 3.4). */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    @JsonPropertyOrder({"id", "seq", "type", "liveId", "createdAt", "isRead", "payload"})
+    record NoticeEnvelope(UUID id, long seq, String type, @Nullable UUID liveId,
+                          @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime createdAt,
+                          @JsonProperty("isRead") boolean isRead, Map<String, Object> payload) {}
+
     /** One client. Every write holds {@link #lock}, so frames never interleave. */
-    private final class Connection {
+    final class Connection {
 
         final UUID userId;
         final StreamRole role;
         final SseEmitter emitter;
         private final ReentrantLock lock = new ReentrantLock();
-        /** Feed frames delivered before the handshake settled the client's state; {@code null} once open. */
-        private List<FeedFrame> pending = new ArrayList<>();
+        /** Writes delivered before the handshake settled the client's state, in arrival order; {@code null} once open. */
+        private List<BooleanSupplier> pending = new ArrayList<>();
         /** The {@code f} of the cursor: feed frames with {@code seq} at or below it are duplicates. */
         private long feedVersionSent;
         /** The {@code n} of the cursor. */
@@ -350,8 +412,8 @@ class RealtimeConnectionRegistry implements FeedFrameSink {
                 }
                 var ready = new Ready(feedVersion, noticeCursor, 0, truncated);
                 if (!trySend(SseEmitter.event().id(cursor()).name(READY_EVENT).data(toJson(ready)))) return;
-                for (var frame : queued) {
-                    if (!forward(frame)) return;
+                for (var write : queued) {
+                    if (!write.getAsBoolean()) return;
                 }
             } finally {
                 lock.unlock();
@@ -362,10 +424,33 @@ class RealtimeConnectionRegistry implements FeedFrameSink {
             lock.lock();
             try {
                 if (pending != null) {
-                    pending.add(frame);
+                    pending.add(() -> forward(frame));
                 } else {
                     forward(frame);
                 }
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        void deliverNotice(long seq, String json) {
+            lock.lock();
+            try {
+                if (pending != null) {
+                    pending.add(() -> forwardNotice(seq, json));
+                } else {
+                    forwardNotice(seq, json);
+                }
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        /** The {@code n} of this connection's cursor. */
+        long noticeCursor() {
+            lock.lock();
+            try {
+                return noticeCursor;
             } finally {
                 lock.unlock();
             }
@@ -396,6 +481,17 @@ class RealtimeConnectionRegistry implements FeedFrameSink {
             feedVersionSent = frame.seq();
             if (!trySend(SseEmitter.event().id(cursor()).name(frame.type()).data(frame.json()))) return false;
             eventsSent.increment();
+            return true;
+        }
+
+        /** False when nothing more may be written. {@code n} advances only after the write succeeded (R6). */
+        private boolean forwardNotice(long seq, String json) {
+            if (closed) return false;
+            long next = Math.max(noticeCursor, seq);
+            var id = StreamCursor.format(feedVersionSent, next);
+            if (!trySend(SseEmitter.event().id(id).name(NOTIFICATION_EVENT).data(json))) return false;
+            noticeCursor = next;
+            noticesSent.increment();
             return true;
         }
 
