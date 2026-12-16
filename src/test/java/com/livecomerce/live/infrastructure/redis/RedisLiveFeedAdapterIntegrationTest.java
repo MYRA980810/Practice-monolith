@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
@@ -24,11 +25,13 @@ import org.testcontainers.utility.DockerImageName;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -212,6 +215,45 @@ class RedisLiveFeedAdapterIntegrationTest {
         assertThat(snapshot.version()).isZero();
         assertThat(snapshot.cards()).isEmpty();
         assertThat(snapshot.counts()).isEmpty();
+    }
+
+    /**
+     * The container the app runs (built by the production bean method) hands feed events to the
+     * subscriber in arrival order; many events published in one pipelined burst make any out-of-order dispatch show up.
+     */
+    @Test
+    void subscriberContainer_deliversEventsInArrivalOrder() throws Exception {
+        var delivered = new LinkedBlockingQueue<LiveFeedEvent>();
+        var dispatcher = new LiveFeedEventDispatcher(null) {
+            @Override
+            void deliver(LiveFeedEvent event) {
+                delivered.add(event);
+            }
+        };
+        var container = new LiveFeedRedisConfig().liveFeedListenerContainer(
+                connectionFactory, new RedisLiveFeedSubscriber(objectMapper, dispatcher));
+        container.afterPropertiesSet();
+        container.start(); // blocks until the subscription is registered
+        try {
+            var count = 200;
+            redisTemplate.executePipelined((RedisCallback<Object>) connection -> { // one burst
+                for (long seq = 1; seq <= count; seq++) {
+                    connection.publish(RedisLiveFeedAdapter.CHANNEL.getBytes(StandardCharsets.UTF_8),
+                            ("{\"type\":\"resync\",\"seq\":" + seq + "}").getBytes(StandardCharsets.UTF_8));
+                }
+                return null;
+            });
+
+            var seqs = new ArrayList<Long>(count);
+            for (int i = 0; i < count; i++) {
+                var event = delivered.poll(5, TimeUnit.SECONDS);
+                assertThat(event).as("feed event delivered").isNotNull();
+                seqs.add(event.seq());
+            }
+            assertThat(seqs).isEqualTo(LongStream.rangeClosed(1, count).boxed().toList());
+        } finally {
+            container.destroy();
+        }
     }
 
     @Test
