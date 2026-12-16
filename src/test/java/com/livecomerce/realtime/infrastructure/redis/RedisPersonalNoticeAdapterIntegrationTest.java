@@ -11,8 +11,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.core.RedisOperations;
+import org.springframework.data.redis.core.SessionCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.testcontainers.containers.GenericContainer;
@@ -22,11 +23,14 @@ import org.testcontainers.utility.DockerImageName;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -81,10 +85,9 @@ class RedisPersonalNoticeAdapterIntegrationTest {
     }
 
     private RedisMessageListenerContainer listenerContainer(DeliverPersonalNoticeUseCase sink) {
-        var container = new RedisMessageListenerContainer();
-        container.setConnectionFactory(connectionFactory);
-        container.addMessageListener(new RedisPersonalNoticeSubscriber(objectMapper, sink),
-                new ChannelTopic(RedisPersonalNoticeAdapter.CHANNEL));
+        // Built by the production bean method, so the tests exercise the container the app runs.
+        var container = new RealtimeRedisConfig().personalNoticeListenerContainer(
+                connectionFactory, new RedisPersonalNoticeSubscriber(objectMapper, sink));
         container.afterPropertiesSet();
         container.start(); // blocks until the subscription is registered
         return container;
@@ -127,15 +130,34 @@ class RedisPersonalNoticeAdapterIntegrationTest {
         assertThat(total).isInstanceOf(BigDecimal.class).hasToString("398.00");
     }
 
+    /**
+     * Many notices published in one pipelined burst arrive together, which makes any out-of-order
+     * dispatch show up on either instance.
+     */
     @Test
     void publish_keepsArrivalOrderPerSubscriber() throws Exception {
-        adapter.publish(notice(1L));
-        adapter.publish(notice(2L));
-        adapter.publish(notice(3L));
+        var count = 200;
+        redisTemplate.executePipelined(new SessionCallback<Object>() {
+            @Override
+            public <K, V> Object execute(RedisOperations<K, V> operations) {
+                for (long seq = 1; seq <= count; seq++) {
+                    adapter.publish(notice(seq)); // bound to the pipelined connection
+                }
+                return null;
+            }
+        });
 
-        assertThat(next(instanceA).seq()).isEqualTo(1L);
-        assertThat(next(instanceA).seq()).isEqualTo(2L);
-        assertThat(next(instanceA).seq()).isEqualTo(3L);
+        var expected = LongStream.rangeClosed(1, count).boxed().toList();
+        assertThat(seqs(instanceA, count)).as("order on instance A").isEqualTo(expected);
+        assertThat(seqs(instanceB, count)).as("order on instance B").isEqualTo(expected);
+    }
+
+    private static List<Long> seqs(BlockingQueue<PersonalNotice> queue, int count) throws InterruptedException {
+        var seqs = new ArrayList<Long>(count);
+        for (int i = 0; i < count; i++) {
+            seqs.add(next(queue).seq());
+        }
+        return seqs;
     }
 
     @Test
