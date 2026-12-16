@@ -1,5 +1,6 @@
 package com.livecomerce.realtime.infrastructure.redis;
 
+import com.livecomerce.shared.OrderedRedisListenerContainer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -15,7 +16,7 @@ class RealtimeRedisConfig {
     @Bean
     RedisMessageListenerContainer personalNoticeListenerContainer(RedisConnectionFactory connectionFactory,
                                                                   RedisPersonalNoticeSubscriber subscriber) {
-        var container = new RedisMessageListenerContainer();
+        var container = new OrderedRedisListenerContainer("personal-notices"); // listeners rely on arrival order
         container.setConnectionFactory(connectionFactory);
         container.addMessageListener(subscriber, new ChannelTopic(RedisPersonalNoticeAdapter.CHANNEL));
         return container;
