@@ -219,6 +219,9 @@ realtime:
     max-connections-per-user: ${REALTIME_STREAM_MAX_CONNECTIONS_PER_USER:${live.feed.sse.max-connections-per-user}}
     handshake-retry-ms: ${REALTIME_STREAM_HANDSHAKE_RETRY_MS:${live.feed.sse.handshake-retry-ms}}
     handshake-retry-jitter-ms: ${REALTIME_STREAM_HANDSHAKE_RETRY_JITTER_MS:${live.feed.sse.handshake-retry-jitter-ms}}
+    # Notifications after the reconnect cursor replayed at most (D2); more set ready.truncated and the
+    # client reloads GET /api/notifications. The overlap window below the cursor does not count.
+    replay-limit: ${REALTIME_STREAM_REPLAY_LIMIT:100}
 
 seller:
   directory:

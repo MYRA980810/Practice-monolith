@@ -15,6 +15,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxConnectionsPerUser    open streams one user may hold on this instance; the next one gets 429
  * @param handshakeRetryMs         {@code retry:} of the resync closing a handshake that couldn't read the feed
  * @param handshakeRetryJitterMs   random jitter added to {@code handshakeRetryMs}
+ * @param replayLimit              notifications after the reconnect cursor replayed at most (D2); more set
+ *                                 {@code ready.truncated}
  */
 @ConfigurationProperties(prefix = "realtime.stream")
 public record RealtimeStreamProperties(
@@ -23,5 +25,6 @@ public record RealtimeStreamProperties(
         @DefaultValue("false") boolean virtualThreads,
         @DefaultValue("5") int maxConnectionsPerUser,
         @DefaultValue("15000") long handshakeRetryMs,
-        @DefaultValue("5000") long handshakeRetryJitterMs) {
+        @DefaultValue("5000") long handshakeRetryJitterMs,
+        @DefaultValue("100") int replayLimit) {
 }
