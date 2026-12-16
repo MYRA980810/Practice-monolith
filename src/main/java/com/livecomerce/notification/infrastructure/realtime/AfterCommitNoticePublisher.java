@@ -2,7 +2,6 @@ package com.livecomerce.notification.infrastructure.realtime;
 
 import com.livecomerce.notification.application.port.out.PublishNoticePort;
 import com.livecomerce.notification.domain.Notification;
-import com.livecomerce.realtime.PersonalNotice;
 import com.livecomerce.realtime.PersonalNoticePublisher;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -81,9 +80,7 @@ class AfterCommitNoticePublisher implements PublishNoticePort {
                 continue;
             }
             try {
-                publisher.publish(new PersonalNotice(notification.getUserId(), notification.getId(), seq,
-                        notification.getType(), notification.getLiveId(), notification.getCreatedAt(),
-                        notification.isRead(), notification.getPayload()));
+                publisher.publish(PersonalNotices.of(notification));
             } catch (RuntimeException e) {
                 int notPublished = notifications.size() - i;
                 failures.increment(notPublished);

@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 interface NotificationJpaRepository extends JpaRepository<Notification, UUID> {
@@ -18,6 +19,33 @@ interface NotificationJpaRepository extends JpaRepository<Notification, UUID> {
     /** Served by the {@code (user_id, seq)} index. */
     @Query("SELECT COALESCE(MAX(n.seq), 0L) FROM Notification n WHERE n.userId = :userId")
     long findMaxSeqByUserId(@Param("userId") UUID userId);
+
+    /** The user's rows after the cursor, oldest first, at most {@code limit}. Served by the {@code (user_id, seq)} index. */
+    @Query(value = """
+            SELECT * FROM notifications
+             WHERE user_id = :userId AND seq > :afterSeq
+             ORDER BY seq
+             LIMIT :limit
+            """, nativeQuery = true)
+    List<Notification> findByUserIdAfterSeq(@Param("userId") UUID userId,
+                                            @Param("afterSeq") long afterSeq,
+                                            @Param("limit") int limit);
+
+    /**
+     * The overlap window at or below the cursor (contract 3.5, D3): the user's rows within the last 50
+     * {@code seq} values (global sequence) or created up to 30 s before the cursor row. When the cursor
+     * row no longer exists the subquery is {@code NULL} and only the {@code seq} branch applies.
+     */
+    @Query(value = """
+            SELECT * FROM notifications
+             WHERE user_id = :userId AND seq <= :atOrBelowSeq
+               AND (seq > :atOrBelowSeq - 50
+                    OR created_at >= (SELECT created_at FROM notifications WHERE seq = :atOrBelowSeq)
+                                     - interval '30 seconds')
+             ORDER BY seq
+            """, nativeQuery = true)
+    List<Notification> findOverlapAtOrBelowSeq(@Param("userId") UUID userId,
+                                               @Param("atOrBelowSeq") long atOrBelowSeq);
 
     /**
      * Race-safe idempotent insert: a second row with the same {@code dedupe_key} is skipped by the

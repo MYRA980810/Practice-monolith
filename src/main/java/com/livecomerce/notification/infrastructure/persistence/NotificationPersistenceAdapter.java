@@ -11,6 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -64,6 +65,16 @@ class NotificationPersistenceAdapter implements SaveNotificationPort, LoadNotifi
     @Override
     public long maxSeqByUserId(UUID userId) {
         return repository.findMaxSeqByUserId(userId);
+    }
+
+    @Override
+    public List<Notification> loadByUserIdAfterSeq(UUID userId, long afterSeq, int limit) {
+        return repository.findByUserIdAfterSeq(userId, afterSeq, limit);
+    }
+
+    @Override
+    public List<Notification> loadOverlapAtOrBelowSeq(UUID userId, long seq) {
+        return repository.findOverlapAtOrBelowSeq(userId, seq);
     }
 
     private static String toJson(Map<String, Object> payload) {
