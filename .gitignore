@@ -38,3 +38,4 @@ LiventoDocs/
 .env
 .gstack/
 backups/
+.claude/worktrees/
