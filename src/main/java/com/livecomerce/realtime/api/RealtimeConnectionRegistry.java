@@ -11,6 +11,7 @@ import com.livecomerce.realtime.FeedFrameSink;
 import com.livecomerce.realtime.FeedSnapshotFrame;
 import com.livecomerce.realtime.FeedSnapshotSource;
 import com.livecomerce.realtime.NotificationCursorSource;
+import com.livecomerce.realtime.NotificationCursorSource.ReplayPage;
 import com.livecomerce.realtime.PersonalNotice;
 import com.livecomerce.realtime.application.port.in.DeliverPersonalNoticeUseCase;
 import com.livecomerce.realtime.domain.StreamCursor;
@@ -34,6 +35,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -78,6 +80,11 @@ import java.util.function.Supplier;
  * Notices are never skipped for having {@code seq <= n}: {@code seq} is assigned at insert, not at
  * commit, so a lower {@code seq} can legitimately commit (and arrive) after a higher one; the
  * client deduplicates by the envelope's {@code id}.
+ *
+ * <p>A reconnect whose cursor carries {@code n<S>} replays the user's notifications after the feed
+ * part of the handshake and before {@code ready} (contract 3.5, D2/D3): ascending by {@code seq}, at
+ * most {@code realtime.stream.replay-limit} after {@code S} plus the overlap window below it. A live
+ * notice whose {@code id} the replay already sent on a connection is not sent there again.
  */
 @Component
 @EnableConfigurationProperties(RealtimeStreamProperties.class)
@@ -103,6 +110,7 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
     private final int                      maxConnectionsPerUser;
     private final long                     handshakeRetryMs;
     private final LongSupplier             handshakeRetryJitter;
+    private final int                      replayLimit;
     final Set<Connection>                   connections        = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Integer>       connectionsPerUser = new ConcurrentHashMap<>();
     private final AtomicInteger            queuedBroadcasts   = new AtomicInteger();
@@ -110,6 +118,7 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
     private final Counter                  noticesSent;
     private final Counter                  sendFailures;
     private final Counter                  handshakeFailures;
+    private final Counter                  replayFailures;
     private final Timer                    broadcastTimer;
 
     @Autowired
@@ -121,7 +130,8 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
         this(feed, notices, objectMapper, meterRegistry, newExecutor(properties.virtualThreads()),
                 () -> new SseEmitter(properties.timeoutMs()), properties.pingMs(),
                 properties.maxConnectionsPerUser(), properties.handshakeRetryMs(),
-                () -> ThreadLocalRandom.current().nextLong(Math.max(properties.handshakeRetryJitterMs(), 0L) + 1));
+                () -> ThreadLocalRandom.current().nextLong(Math.max(properties.handshakeRetryJitterMs(), 0L) + 1),
+                properties.replayLimit());
     }
 
     RealtimeConnectionRegistry(FeedSnapshotSource feed,
@@ -133,7 +143,8 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
                                long pingMs,
                                int maxConnectionsPerUser,
                                long handshakeRetryMs,
-                               LongSupplier handshakeRetryJitter) {
+                               LongSupplier handshakeRetryJitter,
+                               int replayLimit) {
         this.feed                  = feed;
         this.notices               = notices;
         this.objectMapper          = objectMapper;
@@ -143,6 +154,7 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
         this.maxConnectionsPerUser = maxConnectionsPerUser;
         this.handshakeRetryMs      = handshakeRetryMs;
         this.handshakeRetryJitter  = handshakeRetryJitter;
+        this.replayLimit           = replayLimit;
         Gauge.builder("realtime.stream.connections", connections, Set::size)
                 .description("Open unified stream connections on this instance")
                 .register(meterRegistry);
@@ -160,6 +172,9 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
                 .register(meterRegistry);
         this.handshakeFailures = Counter.builder("realtime.stream.handshake.failures")
                 .description("Unified stream connections closed with a resync because the feed was unreadable")
+                .register(meterRegistry);
+        this.replayFailures = Counter.builder("realtime.stream.replay.failures")
+                .description("Unified stream handshakes whose notification replay could not be read")
                 .register(meterRegistry);
         this.broadcastTimer = Timer.builder("realtime.stream.broadcast")
                 .description("Time to fan one feed frame out to every unified stream connection")
@@ -201,7 +216,10 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
      * cursor's {@code f} is exactly the current version ({@code f0} always gets one); the notification
      * cursor starts at the cursor's {@code n}, or at the user's highest {@code seq} when it carries
      * none (absent, malformed or legacy numeric). If that read fails, {@code ready} reports
-     * {@code truncated: true} with cursor 0 and the stream stays open (3.6).
+     * {@code truncated: true} with cursor 0 and the stream stays open (3.6). With an {@code n} the
+     * notifications after it (plus the overlap window) are replayed before {@code ready}; if they
+     * can't be read, {@code ready} reports {@code truncated: true} with the cursor's {@code n} and the
+     * stream stays open too.
      */
     Optional<SseEmitter> connect(UUID userId, StreamRole role, @Nullable String lastEventId) {
         if (!reserveSlot(userId)) return Optional.empty();
@@ -245,8 +263,19 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
         }
         long noticeCursor;
         boolean truncated = false;
+        List<PersonalNotice> replay = List.of();
         if (cursor.noticeSeq().isPresent()) {
             noticeCursor = cursor.noticeSeq().getAsLong();
+            try {
+                ReplayPage page = notices.loadForReplay(userId, noticeCursor, replayLimit);
+                replay = page.notices();
+                truncated = page.truncated();
+            } catch (RuntimeException e) {
+                replayFailures.increment();
+                log.warn("Notification replay unavailable on unified stream connect, ready is truncated: {}",
+                        e.getMessage());
+                truncated = true;
+            }
         } else {
             try {
                 noticeCursor = notices.maxSeq(userId);
@@ -257,7 +286,7 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
                 truncated = true;
             }
         }
-        connection.open(feedVersion, snapshot, noticeCursor, truncated);
+        connection.open(feedVersion, snapshot, noticeCursor, replay, truncated);
         return Optional.of(emitter);
     }
 
@@ -317,15 +346,14 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
         if (targets.isEmpty()) return;
         String json;
         try {
-            json = toJson(new NoticeEnvelope(notice.id(), notice.seq(), notice.type(), notice.liveId(),
-                    notice.createdAt(), notice.read(), notice.payload()));
+            json = envelopeJson(notice);
         } catch (RuntimeException e) {
             log.warn("Notice {} (seq {}) not sent: {}", notice.id(), notice.seq(), e.getMessage());
             return;
         }
         for (var connection : targets) {
             try {
-                connection.deliverNotice(notice.seq(), json);
+                connection.deliverNotice(notice.id(), notice.seq(), json);
             } catch (RuntimeException e) {
                 drop(connection, e);
             }
@@ -355,6 +383,11 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
             sendFailures.increment();
             log.debug("Dropping unified stream connection: {}", cause.getMessage());
         }
+    }
+
+    private String envelopeJson(PersonalNotice notice) {
+        return toJson(new NoticeEnvelope(notice.id(), notice.seq(), notice.type(), notice.liveId(),
+                notice.createdAt(), notice.read(), notice.payload()));
     }
 
     private String toJson(Object value) {
@@ -392,6 +425,8 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
         private long noticeCursor;
         /** Set once a resync closed the connection: nothing else is written to it. */
         private boolean closed;
+        /** Ids of the notices the handshake replayed: their live publication is not written again. */
+        private final Set<UUID> replayedIds = new HashSet<>();
 
         Connection(UUID userId, StreamRole role, SseEmitter emitter) {
             this.userId  = userId;
@@ -399,7 +434,12 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
             this.emitter = emitter;
         }
 
-        void open(@Nullable Long feedVersion, @Nullable FeedSnapshotFrame snapshot, long noticeCursor, boolean truncated) {
+        /**
+         * Ends the handshake: snapshot (if any), the replay in the given (ascending {@code seq})
+         * order, {@code ready} with the resulting cursor, then whatever was queued meanwhile.
+         */
+        void open(@Nullable Long feedVersion, @Nullable FeedSnapshotFrame snapshot, long noticeCursor,
+                  List<PersonalNotice> replay, boolean truncated) {
             lock.lock();
             try {
                 this.feedVersionSent = feedVersion == null ? 0L : feedVersion;
@@ -410,7 +450,11 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
                         && !trySend(SseEmitter.event().id(cursor()).name(SNAPSHOT_EVENT).data(snapshot.json()))) {
                     return;
                 }
-                var ready = new Ready(feedVersion, noticeCursor, 0, truncated);
+                for (var notice : replay) {
+                    if (!forwardNotice(notice.seq(), envelopeJson(notice))) return;
+                    replayedIds.add(notice.id());
+                }
+                var ready = new Ready(feedVersion, this.noticeCursor, replay.size(), truncated);
                 if (!trySend(SseEmitter.event().id(cursor()).name(READY_EVENT).data(toJson(ready)))) return;
                 for (var write : queued) {
                     if (!write.getAsBoolean()) return;
@@ -433,13 +477,13 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
             }
         }
 
-        void deliverNotice(long seq, String json) {
+        void deliverNotice(UUID id, long seq, String json) {
             lock.lock();
             try {
                 if (pending != null) {
-                    pending.add(() -> forwardNotice(seq, json));
+                    pending.add(() -> forwardLiveNotice(id, seq, json));
                 } else {
-                    forwardNotice(seq, json);
+                    forwardLiveNotice(id, seq, json);
                 }
             } finally {
                 lock.unlock();
@@ -482,6 +526,12 @@ class RealtimeConnectionRegistry implements FeedFrameSink, DeliverPersonalNotice
             if (!trySend(SseEmitter.event().id(cursor()).name(frame.type()).data(frame.json()))) return false;
             eventsSent.increment();
             return true;
+        }
+
+        /** Skips a notice the replay already wrote to this connection. */
+        private boolean forwardLiveNotice(UUID id, long seq, String json) {
+            if (replayedIds.contains(id)) return !closed;
+            return forwardNotice(seq, json);
         }
 
         /** False when nothing more may be written. {@code n} advances only after the write succeeded (R6). */

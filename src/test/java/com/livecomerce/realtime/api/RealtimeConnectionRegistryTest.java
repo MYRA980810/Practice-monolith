@@ -6,6 +6,7 @@ import com.livecomerce.realtime.FeedFrame;
 import com.livecomerce.realtime.FeedSnapshotFrame;
 import com.livecomerce.realtime.FeedSnapshotSource;
 import com.livecomerce.realtime.NotificationCursorSource;
+import com.livecomerce.realtime.NotificationCursorSource.ReplayPage;
 import com.livecomerce.realtime.PersonalNotice;
 import com.livecomerce.realtime.api.RealtimeConnectionRegistry.StreamRole;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -35,6 +36,8 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -43,13 +46,15 @@ import static org.mockito.Mockito.when;
 
 /**
  * Handshake rules of contract 3.5 (which feed frames and which {@code n} a connection starts
- * with), the composite cursor in {@code id:} and feed routing to BUYER connections only.
+ * with, and the notification replay), the composite cursor in {@code id:} and feed routing to
+ * BUYER connections only.
  */
 @ExtendWith(MockitoExtension.class)
 class RealtimeConnectionRegistryTest {
 
     private static final int  MAX_PER_USER = 2;
     private static final long VERSION      = 1765L;
+    private static final int  REPLAY_LIMIT = 100;
     private static final String SNAPSHOT_JSON = "{\"version\":1765,\"cards\":[],\"counts\":[]}";
 
     @Mock FeedSnapshotSource       feed;
@@ -64,8 +69,10 @@ class RealtimeConnectionRegistryTest {
     @BeforeEach
     void setUp() {
         registry = new RealtimeConnectionRegistry(feed, notices, objectMapper,
-                meterRegistry, executor, RecordingEmitter::new, 20_000L, MAX_PER_USER, 15_000L, () -> 2_000L);
+                meterRegistry, executor, RecordingEmitter::new, 20_000L, MAX_PER_USER, 15_000L, () -> 2_000L,
+                REPLAY_LIMIT);
         lenient().when(feed.currentVersion()).thenReturn(VERSION);
+        lenient().when(notices.loadForReplay(any(), anyLong(), anyInt())).thenReturn(new ReplayPage(List.of(), false));
         lenient().when(feed.snapshot()).thenReturn(new FeedSnapshotFrame(VERSION, SNAPSHOT_JSON));
     }
 
@@ -92,8 +99,12 @@ class RealtimeConnectionRegistryTest {
     }
 
     private static String ready(String id, String feedVersion, long cursor, boolean truncated) {
+        return ready(id, feedVersion, cursor, 0, truncated);
+    }
+
+    private static String ready(String id, String feedVersion, long cursor, int replayed, boolean truncated) {
         return "id:" + id + "\nevent:ready\ndata:{\"feedVersion\":" + feedVersion + ",\"notificationCursor\":"
-                + cursor + ",\"replayed\":0,\"truncated\":" + truncated + "}\n\n";
+                + cursor + ",\"replayed\":" + replayed + ",\"truncated\":" + truncated + "}\n\n";
     }
 
     private static FeedFrame added(long seq) {
@@ -121,7 +132,7 @@ class RealtimeConnectionRegistryTest {
 
         assertThat(emitter.frames).containsExactly(":connected\n\n", ready("f1765.n7", "1765", 7, false));
         verify(feed, never()).snapshot();
-        verifyNoInteractions(notices);
+        verify(notices, never()).maxSeq(any());
     }
 
     @ParameterizedTest
@@ -131,7 +142,7 @@ class RealtimeConnectionRegistryTest {
 
         assertThat(emitter.frames).containsExactly(
                 ":connected\n\n", snapshot("f1765.n7"), ready("f1765.n7", "1765", 7, false));
-        verifyNoInteractions(notices);
+        verify(notices, never()).maxSeq(any());
     }
 
     /** f0 forces a snapshot even when the feed was never built (current version 0). */
@@ -200,7 +211,8 @@ class RealtimeConnectionRegistryTest {
         var emitter = connect(StreamRole.SELLER, "f1765.n2");
 
         assertThat(emitter.frames).containsExactly(":connected\n\n", ready("f0.n2", "null", 2, false));
-        verifyNoInteractions(feed, notices);
+        verifyNoInteractions(feed);
+        verify(notices, never()).maxSeq(any());
     }
 
     @Test
@@ -459,6 +471,159 @@ class RealtimeConnectionRegistryTest {
     }
 
     // --- per-user cap, heartbeat, failures ---
+
+    // --- notification replay on reconnect (PR E, contract 3.5, D2/D3) ---
+
+    private static PersonalNotice notice(UUID userId, long seq, UUID id) {
+        return new PersonalNotice(userId, id, seq, "live-started", UUID.randomUUID(), CREATED_AT, false,
+                Map.of("type", "live-started", "title", "Shoes"));
+    }
+
+    private void replay(UUID user, long afterSeq, boolean truncated, PersonalNotice... page) {
+        when(notices.loadForReplay(user, afterSeq, REPLAY_LIMIT)).thenReturn(new ReplayPage(List.of(page), truncated));
+    }
+
+    /** After the snapshot and before ready, ascending; n is the highest seq sent, never below the cursor. */
+    @Test
+    void replay_isSentAfterTheSnapshotAndBeforeReady_andReadyCountsIt() throws Exception {
+        var user = UUID.randomUUID();
+        var overlap = notice(user, 8L);
+        var first   = notice(user, 11L);
+        var second  = notice(user, 12L);
+        replay(user, 10L, false, overlap, first, second);
+
+        var emitter = connectAs(user, StreamRole.BUYER, "f1700.n10");
+
+        assertThat(emitter.frames).hasSize(6);
+        assertThat(emitter.frames.get(1)).isEqualTo(snapshot("f1765.n10"));
+        assertThat(noticeFrame(emitter.frames.get(2)).id()).isEqualTo("f1765.n10");
+        assertThat(noticeFrame(emitter.frames.get(2)).data().get("id").asText()).isEqualTo(overlap.id().toString());
+        assertThat(noticeFrame(emitter.frames.get(3)).id()).isEqualTo("f1765.n11");
+        assertThat(noticeFrame(emitter.frames.get(4)).id()).isEqualTo("f1765.n12");
+        assertThat(noticeFrame(emitter.frames.get(4)).data().get("id").asText()).isEqualTo(second.id().toString());
+        assertThat(emitter.frames.get(5)).isEqualTo(ready("f1765.n12", "1765", 12, 3, false));
+        assertThat(connectionOf(user).noticeCursor()).isEqualTo(12L);
+        verify(notices).loadForReplay(user, 10L, REPLAY_LIMIT);
+        verify(notices, never()).maxSeq(any());
+    }
+
+    @Test
+    void replay_onlyOverlapRows_keepsTheCursorItReconnectedWith() throws Exception {
+        var user = UUID.randomUUID();
+        replay(user, 10L, false, notice(user, 9L), notice(user, 10L));
+
+        var emitter = connectAs(user, StreamRole.BUYER, "f1765.n10");
+
+        assertThat(emitter.frames).hasSize(4);
+        assertThat(noticeFrame(emitter.frames.get(1)).id()).isEqualTo("f1765.n10");
+        assertThat(emitter.frames.get(3)).isEqualTo(ready("f1765.n10", "1765", 10, 2, false));
+    }
+
+    /** D2: more than the limit after the cursor; the client reloads through REST. */
+    @Test
+    void replay_truncatedPage_isReportedInReady() {
+        var user = UUID.randomUUID();
+        replay(user, 3L, true, notice(user, 4L), notice(user, 5L));
+
+        var emitter = connectAs(user, StreamRole.SELLER, "f0.n3");
+
+        assertThat(emitter.frames).last().isEqualTo(ready("f0.n5", "null", 5, 2, true));
+    }
+
+    @Test
+    void replay_reachesASellerToo_withF0() throws Exception {
+        var user = UUID.randomUUID();
+        replay(user, 3L, false, notice(user, 4L));
+
+        var emitter = connectAs(user, StreamRole.SELLER, "f0.n3");
+
+        assertThat(noticeFrame(emitter.frames.get(1)).id()).isEqualTo("f0.n4");
+        assertThat(emitter.frames.get(2)).isEqualTo(ready("f0.n4", "null", 4, 1, false));
+    }
+
+    /** No n in the cursor: the history comes from REST, the cursor starts at the user's max seq. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "garbage", "1765"})
+    void replay_isNotAttempted_withoutANoticeCursor(String lastEventId) {
+        when(notices.maxSeq(any())).thenReturn(4L);
+
+        buyer(lastEventId.isEmpty() ? null : lastEventId);
+
+        verify(notices, never()).loadForReplay(any(), anyLong(), anyInt());
+    }
+
+    /** A live notice queued during the handshake that the replay already sent is not sent twice. */
+    @Test
+    void liveNoticeQueuedDuringTheHandshake_alsoInTheReplay_isSentOnce() throws Exception {
+        var user = UUID.randomUUID();
+        var both = notice(user, 11L);
+        var liveOnly = notice(user, 12L);
+        when(notices.loadForReplay(user, 10L, REPLAY_LIMIT)).thenAnswer(invocation -> {
+            registry.deliverNotice(notice(user, 11L, both.id()));
+            registry.deliverNotice(liveOnly);
+            drain();
+            return new ReplayPage(List.of(both), false);
+        });
+
+        var emitter = connectAs(user, StreamRole.BUYER, "f1765.n10");
+        drain();
+
+        assertThat(emitter.frames).hasSize(4);
+        assertThat(noticeFrame(emitter.frames.get(1)).data().get("id").asText()).isEqualTo(both.id().toString());
+        assertThat(emitter.frames.get(2)).isEqualTo(ready("f1765.n11", "1765", 11, 1, false));
+        var last = noticeFrame(emitter.frames.get(3));
+        assertThat(last.data().get("id").asText()).isEqualTo(liveOnly.id().toString());
+        assertThat(last.id()).isEqualTo("f1765.n12");
+    }
+
+    /** The live publication of a replayed notice can also arrive after ready: still sent once. */
+    @Test
+    void liveNoticeArrivingAfterReady_alreadyReplayed_isNotSentAgain() throws Exception {
+        var user = UUID.randomUUID();
+        var replayed = notice(user, 11L);
+        replay(user, 10L, false, replayed);
+        var emitter = connectAs(user, StreamRole.BUYER, "f1765.n10");
+
+        registry.deliverNotice(replayed);
+        drain();
+
+        assertThat(emitter.frames).hasSize(3);
+        assertThat(emitter.frames).last().isEqualTo(ready("f1765.n11", "1765", 11, 1, false));
+    }
+
+    /** Contract 3.6: the replay is unreadable, so ready says truncated, keeps n and the stream stays open. */
+    @Test
+    void replayFails_sendsReadyTruncatedWithTheCursor_andTheConnectionKeepsFeedAndNotices() throws Exception {
+        var user = UUID.randomUUID();
+        when(notices.loadForReplay(user, 10L, REPLAY_LIMIT)).thenThrow(new DataAccessResourceFailureException("db down"));
+        var emitter = connectAs(user, StreamRole.BUYER, "f1700.n10");
+
+        registry.deliver(added(1766L));
+        registry.deliverNotice(notice(user, 13L));
+        drain();
+
+        assertThat(emitter.frames).hasSize(5);
+        assertThat(emitter.frames.get(1)).isEqualTo(snapshot("f1765.n10"));
+        assertThat(emitter.frames.get(2)).isEqualTo(ready("f1765.n10", "1765", 10, 0, true));
+        assertThat(emitter.frames.get(3)).startsWith("id:f1766.n10\nevent:live-added");
+        assertThat(noticeFrame(emitter.frames.get(4)).id()).isEqualTo("f1766.n13");
+        assertThat(emitter.completed).isFalse();
+    }
+
+    /** A replay write that fails drops the connection: nothing else, not even ready, is written. */
+    @Test
+    void replayWriteFails_dropsTheConnectionWithoutReady() {
+        var user = UUID.randomUUID();
+        when(notices.loadForReplay(user, 10L, REPLAY_LIMIT)).thenAnswer(invocation -> {
+            registry.connections.forEach(c -> ((RecordingEmitter) c.emitter).failing = true);
+            return new ReplayPage(List.of(notice(user, 11L)), false);
+        });
+
+        var emitter = connectAs(user, StreamRole.SELLER, "f0.n10");
+
+        assertThat(emitter.frames).containsExactly(":connected\n\n");
+        assertThat(registry.connections).isEmpty();
+    }
 
     @Test
     void connect_overPerUserCap_isRejected_untilASlotIsReleased() {

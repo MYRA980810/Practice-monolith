@@ -26,10 +26,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -89,6 +93,8 @@ class RealtimeStreamControllerTest {
     void buyer_getsAnEventStreamWithAntiBufferingHeaders_snapshotAndReady() throws Exception {
         when(feed.currentVersion()).thenReturn(7L);
         when(feed.snapshot()).thenReturn(new FeedSnapshotFrame(7L, SNAPSHOT_JSON));
+        when(notices.loadForReplay(any(), eq(3L), anyInt()))
+                .thenReturn(new NotificationCursorSource.ReplayPage(List.of(), false));
 
         var result = mvc.perform(get(STREAM).accept(MediaType.TEXT_EVENT_STREAM)
                         .header("Last-Event-ID", "f6.n3")
