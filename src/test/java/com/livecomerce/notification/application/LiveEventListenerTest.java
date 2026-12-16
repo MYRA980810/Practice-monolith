@@ -3,12 +3,14 @@ package com.livecomerce.notification.application;
 import com.livecomerce.live.LiveCancelledEvent;
 import com.livecomerce.live.LiveReconnectingEvent;
 import com.livecomerce.live.LiveStartedEvent;
+import com.livecomerce.notification.application.port.out.LoadNotificationPort;
+import com.livecomerce.notification.application.port.out.PublishNoticePort;
 import com.livecomerce.notification.application.port.out.SaveNotificationPort;
 import com.livecomerce.notification.domain.Notification;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -27,16 +29,23 @@ import static org.mockito.Mockito.when;
 class LiveEventListenerTest {
 
     @Mock SaveNotificationPort    saveNotificationPort;
-    @InjectMocks LiveEventListener sut;
+    @Mock LoadNotificationPort   loadNotificationPort;
+    @Mock PublishNoticePort      publishNoticePort;
+    LiveEventListener sut;
+
+    @BeforeEach
+    void setUp() {
+        sut = new LiveEventListener(new NotificationCreator(saveNotificationPort, loadNotificationPort, publishNoticePort));
+    }
 
     private static final UUID LIVE_ID  = UUID.randomUUID();
     private static final UUID SELLER_ID = UUID.randomUUID();
 
     @Test
-    void dependsOnlyOnNotificationPersistence_noRealTimePushPort() {
+    void dependsOnlyOnTheNotificationCreator_noRealTimePushPort() {
         var constructors = LiveEventListener.class.getDeclaredConstructors();
         assertThat(constructors).hasSize(1);
-        assertThat(constructors[0].getParameterTypes()).containsExactly(SaveNotificationPort.class);
+        assertThat(constructors[0].getParameterTypes()).containsExactly(NotificationCreator.class);
     }
 
     @Test

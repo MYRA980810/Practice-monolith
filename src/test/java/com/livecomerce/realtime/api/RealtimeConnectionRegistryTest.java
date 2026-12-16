@@ -1,9 +1,12 @@
 package com.livecomerce.realtime.api;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.livecomerce.realtime.FeedFrame;
 import com.livecomerce.realtime.FeedSnapshotFrame;
 import com.livecomerce.realtime.FeedSnapshotSource;
 import com.livecomerce.realtime.NotificationCursorSource;
+import com.livecomerce.realtime.PersonalNotice;
 import com.livecomerce.realtime.api.RealtimeConnectionRegistry.StreamRole;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
@@ -20,6 +23,8 @@ import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.time.OffsetDateTime;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -50,6 +55,7 @@ class RealtimeConnectionRegistryTest {
     @Mock FeedSnapshotSource       feed;
     @Mock NotificationCursorSource notices;
 
+    final ObjectMapper objectMapper = Jackson2ObjectMapperBuilder.json().build();
     final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor();
 
@@ -57,7 +63,7 @@ class RealtimeConnectionRegistryTest {
 
     @BeforeEach
     void setUp() {
-        registry = new RealtimeConnectionRegistry(feed, notices, Jackson2ObjectMapperBuilder.json().build(),
+        registry = new RealtimeConnectionRegistry(feed, notices, objectMapper,
                 meterRegistry, executor, RecordingEmitter::new, 20_000L, MAX_PER_USER, 15_000L, () -> 2_000L);
         lenient().when(feed.currentVersion()).thenReturn(VERSION);
         lenient().when(feed.snapshot()).thenReturn(new FeedSnapshotFrame(VERSION, SNAPSHOT_JSON));
@@ -278,6 +284,178 @@ class RealtimeConnectionRegistryTest {
                 snapshot("f1765.n4"),
                 ready("f1765.n4", "1765", 4, false),
                 "id:f1766.n4\nevent:live-added\ndata:{\"type\":\"live-added\",\"seq\":1766}\n\n");
+    }
+
+    // --- personal notices (PR D) ---
+
+    private static final OffsetDateTime CREATED_AT = OffsetDateTime.parse("2026-12-13T18:00:00.123-07:00");
+
+    private static PersonalNotice notice(UUID userId, long seq) {
+        return new PersonalNotice(userId, UUID.randomUUID(), seq, "live-started", UUID.randomUUID(), CREATED_AT, false,
+                Map.of("type", "live-started", "title", "Shoes"));
+    }
+
+    private RecordingEmitter connectAs(UUID userId, StreamRole role, String lastEventId) {
+        return (RecordingEmitter) registry.connect(userId, role, lastEventId).orElseThrow();
+    }
+
+    /** The one {@code event: notification} frame of the emitter, split into its id and parsed data. */
+    private record NoticeFrame(String id, JsonNode data) {}
+
+    private NoticeFrame noticeFrame(String frame) throws Exception {
+        var lines = frame.split("\n");
+        assertThat(lines[1]).isEqualTo("event:notification");
+        return new NoticeFrame(lines[0].substring("id:".length()),
+                objectMapper.readTree(lines[2].substring("data:".length())));
+    }
+
+    private RealtimeConnectionRegistry.Connection connectionOf(UUID userId) {
+        return registry.connections.stream().filter(c -> c.userId.equals(userId)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void deliverNotice_forAnotherUser_isNotSent_andDoesNotMoveTheCursor() throws Exception {
+        var owner = UUID.randomUUID();
+        var bystander = connectAs(UUID.randomUUID(), StreamRole.BUYER, "f1765.n7");
+
+        registry.deliverNotice(notice(owner, 50L));
+        registry.deliver(added(1766L));
+        drain();
+
+        assertThat(bystander.frames).hasSize(3);
+        assertThat(bystander.frames.get(2)).startsWith("id:f1766.n7\nevent:live-added");
+    }
+
+    @Test
+    void deliverNotice_reachesEveryConnectionOfTheUser_buyerAndSeller_withTheirOwnFeedVersion() throws Exception {
+        var user = UUID.randomUUID();
+        var buyer = connectAs(user, StreamRole.BUYER, "f1765.n7");
+        var seller = connectAs(user, StreamRole.SELLER, "f0.n7");
+        var notice = notice(user, 10L);
+
+        registry.deliverNotice(notice);
+        drain();
+
+        var onBuyer = noticeFrame(buyer.frames.getLast());
+        var onSeller = noticeFrame(seller.frames.getLast());
+        assertThat(onBuyer.id()).isEqualTo("f1765.n10");
+        assertThat(onSeller.id()).isEqualTo("f0.n10");
+        assertThat(onBuyer.data()).isEqualTo(onSeller.data());
+    }
+
+    /** Contract 3.4: the envelope is NotificationResponse + seq, without userId. */
+    @Test
+    void deliverNotice_dataIsTheEnvelopeWithoutUserId() throws Exception {
+        var user = UUID.randomUUID();
+        var emitter = connectAs(user, StreamRole.SELLER, "f0.n1");
+        var notice = notice(user, 10L);
+
+        registry.deliverNotice(notice);
+        drain();
+
+        var data = noticeFrame(emitter.frames.getLast()).data();
+        assertThat(data.fieldNames()).toIterable()
+                .containsExactly("id", "seq", "type", "liveId", "createdAt", "isRead", "payload");
+        assertThat(data.get("id").asText()).isEqualTo(notice.id().toString());
+        assertThat(data.get("seq").asLong()).isEqualTo(10L);
+        assertThat(data.get("type").asText()).isEqualTo("live-started");
+        assertThat(data.get("liveId").asText()).isEqualTo(notice.liveId().toString());
+        assertThat(OffsetDateTime.parse(data.get("createdAt").asText()).toInstant()).isEqualTo(CREATED_AT.toInstant());
+        assertThat(data.get("isRead").asBoolean()).isFalse();
+        assertThat(data.get("payload").get("title").asText()).isEqualTo("Shoes");
+    }
+
+    @Test
+    void deliverNotice_withoutLive_writesNullLiveId() throws Exception {
+        var user = UUID.randomUUID();
+        var emitter = connectAs(user, StreamRole.BUYER, "f1765.n1");
+
+        registry.deliverNotice(new PersonalNotice(user, UUID.randomUUID(), 2L, "cart-item-depleted", null, CREATED_AT,
+                false, Map.of("type", "cart-item-depleted")));
+        drain();
+
+        assertThat(noticeFrame(emitter.frames.getLast()).data().get("liveId").isNull()).isTrue();
+    }
+
+    @Test
+    void deliverNotice_cursorOnlyMovesForward_soALateLowerSeqKeepsTheHighestN() throws Exception {
+        var user = UUID.randomUUID();
+        var emitter = connectAs(user, StreamRole.BUYER, "f1765.n7");
+
+        registry.deliverNotice(notice(user, 11L));
+        registry.deliverNotice(notice(user, 10L)); // committed out of order: still delivered
+        drain();
+
+        assertThat(emitter.frames).hasSize(4);
+        assertThat(noticeFrame(emitter.frames.get(2)).id()).isEqualTo("f1765.n11");
+        assertThat(noticeFrame(emitter.frames.get(3)).id()).isEqualTo("f1765.n11");
+        assertThat(connectionOf(user).noticeCursor()).isEqualTo(11L);
+    }
+
+    @Test
+    void deliverNotice_arrivalOrderIsDeliveryOrder_alsoAgainstFeedFrames() throws Exception {
+        var user = UUID.randomUUID();
+        var emitter = connectAs(user, StreamRole.BUYER, "f1765.n0");
+        var first = notice(user, 5L);
+        var second = notice(user, 9L);
+
+        registry.deliverNotice(first);
+        registry.deliver(added(1766L));
+        registry.deliverNotice(second);
+        drain();
+
+        assertThat(emitter.frames.subList(2, 5)).satisfiesExactly(
+                a -> assertThat(a).startsWith("id:f1765.n5\nevent:notification").contains(first.id().toString()),
+                b -> assertThat(b).startsWith("id:f1766.n5\nevent:live-added"),
+                c -> assertThat(c).startsWith("id:f1766.n9\nevent:notification").contains(second.id().toString()));
+    }
+
+    /** The ready reflects the cursor of the handshake; a notice that arrived meanwhile advances n after it. */
+    @Test
+    void deliverNotice_arrivingDuringHandshake_isSentAfterReady() throws Exception {
+        var user = UUID.randomUUID();
+        when(notices.maxSeq(user)).thenReturn(4L);
+        when(feed.currentVersion()).thenReturn(1700L);
+        var during = notice(user, 12L);
+        when(feed.snapshot()).thenAnswer(invocation -> {
+            registry.deliverNotice(during);
+            drain();
+            return new FeedSnapshotFrame(VERSION, SNAPSHOT_JSON);
+        });
+
+        var emitter = connectAs(user, StreamRole.BUYER, null);
+        drain();
+
+        assertThat(emitter.frames).hasSize(4);
+        assertThat(emitter.frames.subList(0, 3)).containsExactly(
+                ":connected\n\n", snapshot("f1765.n4"), ready("f1765.n4", "1765", 4, false));
+        assertThat(noticeFrame(emitter.frames.get(3)).id()).isEqualTo("f1765.n12");
+    }
+
+    /** R6: the cursor of a connection moves only with notices actually written to THAT connection. */
+    @Test
+    void deliverNotice_failedSend_doesNotAdvanceThatConnectionsCursor_norTheOthers() throws Exception {
+        var user = UUID.randomUUID();
+        var healthy = connectAs(user, StreamRole.BUYER, "f1765.n7");
+        var dying = connectAs(user, StreamRole.SELLER, "f0.n7");
+        var dyingConnection = registry.connections.stream()
+                .filter(c -> c.role == StreamRole.SELLER).findFirst().orElseThrow();
+        dying.failing = true;
+
+        registry.deliverNotice(notice(user, 20L));
+        drain();
+
+        assertThat(dyingConnection.noticeCursor()).isEqualTo(7L);
+        assertThat(registry.connections).doesNotContain(dyingConnection);
+        assertThat(noticeFrame(healthy.frames.getLast()).id()).isEqualTo("f1765.n20");
+        assertThat(meterRegistry.get("realtime.stream.send.failures").counter().count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void deliverNotice_afterTheExecutorIsShutDown_isDroppedQuietly() {
+        executor.shutdownNow();
+
+        registry.deliverNotice(notice(UUID.randomUUID(), 1L));
     }
 
     // --- per-user cap, heartbeat, failures ---

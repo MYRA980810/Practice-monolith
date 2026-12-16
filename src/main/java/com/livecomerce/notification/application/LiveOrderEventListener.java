@@ -1,7 +1,6 @@
 package com.livecomerce.notification.application;
 
 import com.livecomerce.live.LiveOrderConfirmedEvent;
-import com.livecomerce.notification.application.port.out.SaveNotificationPort;
 import com.livecomerce.notification.domain.Notification;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -30,7 +29,7 @@ public class LiveOrderEventListener {
 
     private static final Logger log = LoggerFactory.getLogger(LiveOrderEventListener.class);
 
-    private final SaveNotificationPort saveNotificationPort;
+    private final NotificationCreator notificationCreator;
 
     @ApplicationModuleListener
     public void on(LiveOrderConfirmedEvent event) {
@@ -48,7 +47,7 @@ public class LiveOrderEventListener {
         var notification = Notification.createDeduplicated(
                 event.sellerId(), TYPE, event.liveId(), payload, dedupeKey(event));
         try {
-            if (!saveNotificationPort.saveIfAbsent(notification)) {
+            if (!notificationCreator.createIfAbsent(notification)) {
                 log.info("Order-confirmed notification for order {} already exists; skipped", event.orderId());
             }
         } catch (RuntimeException e) {

@@ -1,12 +1,14 @@
 package com.livecomerce.notification.application;
 
 import com.livecomerce.cart.CartItemDepletedEvent;
+import com.livecomerce.notification.application.port.out.LoadNotificationPort;
+import com.livecomerce.notification.application.port.out.PublishNoticePort;
 import com.livecomerce.notification.application.port.out.SaveNotificationPort;
 import com.livecomerce.notification.domain.Notification;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -20,17 +22,24 @@ import static org.mockito.Mockito.when;
 class CartEventListenerTest {
 
     @Mock SaveNotificationPort   saveNotificationPort;
-    @InjectMocks CartEventListener sut;
+    @Mock LoadNotificationPort   loadNotificationPort;
+    @Mock PublishNoticePort      publishNoticePort;
+    CartEventListener sut;
+
+    @BeforeEach
+    void setUp() {
+        sut = new CartEventListener(new NotificationCreator(saveNotificationPort, loadNotificationPort, publishNoticePort));
+    }
 
     private static final UUID BUYER_ID = UUID.randomUUID();
     private static final UUID STORE_ID = UUID.randomUUID();
     private static final UUID PRODUCT_ID = UUID.randomUUID();
 
     @Test
-    void dependsOnlyOnNotificationPersistence_noRealTimePushPort() {
+    void dependsOnlyOnTheNotificationCreator_noRealTimePushPort() {
         var constructors = CartEventListener.class.getDeclaredConstructors();
         assertThat(constructors).hasSize(1);
-        assertThat(constructors[0].getParameterTypes()).containsExactly(SaveNotificationPort.class);
+        assertThat(constructors[0].getParameterTypes()).containsExactly(NotificationCreator.class);
     }
 
     @Test

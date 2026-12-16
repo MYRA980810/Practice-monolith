@@ -1,7 +1,6 @@
 package com.livecomerce.notification.application;
 
 import com.livecomerce.cart.CartItemDepletedEvent;
-import com.livecomerce.notification.application.port.out.SaveNotificationPort;
 import com.livecomerce.notification.domain.Notification;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -19,7 +18,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class CartEventListener {
 
-    private final SaveNotificationPort saveNotificationPort;
+    private final NotificationCreator notificationCreator;
 
     @ApplicationModuleListener
     public void on(CartItemDepletedEvent event) {
@@ -33,7 +32,6 @@ public class CartEventListener {
                 "availableStock", event.availableStock()
         );
 
-        var notification = Notification.create(event.buyerId(), "cart-item-depleted", null, payload);
-        saveNotificationPort.save(notification);
+        notificationCreator.create(event.buyerId(), "cart-item-depleted", null, payload);
     }
 }
