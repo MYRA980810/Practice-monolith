@@ -22,8 +22,8 @@ public interface LoadNotificationPort {
 
     /**
      * The user's notifications with {@code seq <= seq} inside the replay overlap window: within the
-     * last 50 {@code seq} values, or created up to 30 s before the notification with that {@code seq}.
-     * Ascending by {@code seq}.
+     * last 50 {@code seq} values, or created up to 30 s before the user's own notification with that
+     * {@code seq}. At most {@code limit}, the highest {@code seq} values; in no particular order.
      */
-    List<Notification> loadOverlapAtOrBelowSeq(UUID userId, long seq);
+    List<Notification> loadOverlapAtOrBelowSeq(UUID userId, long seq, int limit);
 }

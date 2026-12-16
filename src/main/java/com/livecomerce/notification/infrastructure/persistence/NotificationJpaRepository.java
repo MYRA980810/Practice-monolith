@@ -33,19 +33,25 @@ interface NotificationJpaRepository extends JpaRepository<Notification, UUID> {
 
     /**
      * The overlap window at or below the cursor (contract 3.5, D3): the user's rows within the last 50
-     * {@code seq} values (global sequence) or created up to 30 s before the cursor row. When the cursor
-     * row no longer exists the subquery is {@code NULL} and only the {@code seq} branch applies.
+     * {@code seq} values (global sequence) or created up to 30 s before the cursor row. The cursor row
+     * is looked up among the user's own rows only: when it no longer exists, or the client-supplied
+     * cursor points at another user's row, the subquery is {@code NULL} and only the {@code seq} branch
+     * applies. Capped at {@code limit} rows, the closest below the cursor (where a late commit hides),
+     * returned in descending {@code seq} order.
      */
     @Query(value = """
             SELECT * FROM notifications
              WHERE user_id = :userId AND seq <= :atOrBelowSeq
                AND (seq > :atOrBelowSeq - 50
-                    OR created_at >= (SELECT created_at FROM notifications WHERE seq = :atOrBelowSeq)
+                    OR created_at >= (SELECT created_at FROM notifications
+                                       WHERE seq = :atOrBelowSeq AND user_id = :userId)
                                      - interval '30 seconds')
-             ORDER BY seq
+             ORDER BY seq DESC
+             LIMIT :limit
             """, nativeQuery = true)
     List<Notification> findOverlapAtOrBelowSeq(@Param("userId") UUID userId,
-                                               @Param("atOrBelowSeq") long atOrBelowSeq);
+                                               @Param("atOrBelowSeq") long atOrBelowSeq,
+                                               @Param("limit") int limit);
 
     /**
      * Race-safe idempotent insert: a second row with the same {@code dedupe_key} is skipped by the

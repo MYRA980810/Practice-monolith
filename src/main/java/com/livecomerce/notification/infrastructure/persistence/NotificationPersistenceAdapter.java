@@ -73,8 +73,8 @@ class NotificationPersistenceAdapter implements SaveNotificationPort, LoadNotifi
     }
 
     @Override
-    public List<Notification> loadOverlapAtOrBelowSeq(UUID userId, long seq) {
-        return repository.findOverlapAtOrBelowSeq(userId, seq);
+    public List<Notification> loadOverlapAtOrBelowSeq(UUID userId, long seq, int limit) {
+        return repository.findOverlapAtOrBelowSeq(userId, seq, limit);
     }
 
     private static String toJson(Map<String, Object> payload) {

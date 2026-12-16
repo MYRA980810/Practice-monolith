@@ -137,14 +137,14 @@ class NotificationCursorAdapterTest {
     @Test
     void loadForReplay_overlapRows_doNotCountTowardsTruncated() {
         var user = seedUser();
-        insertMany(user, 5, T0.minusSeconds(5));
+        insert(user, T0.minusSeconds(5));
         long cursor = insert(user, T0);
         insertMany(user, 2, T0.plusSeconds(1));
 
         var page = adapter.loadForReplay(user, cursor, 2);
 
         assertThat(page.truncated()).isFalse();
-        assertThat(page.notices()).hasSize(8);
+        assertThat(page.notices()).hasSize(4);
         assertThat(seqs(page.notices())).isSorted();
     }
 
@@ -193,6 +193,40 @@ class NotificationCursorAdapterTest {
         var page = adapter.loadForReplay(user, cursor, 100);
 
         assertThat(seqs(page.notices())).containsExactly(nearBelow, after).doesNotContain(recentButFar);
+    }
+
+    /**
+     * A client-supplied cursor pointing at another user's row behaves as a missing cursor row: that
+     * row's created_at never anchors the caller's 30 s window.
+     */
+    @Test
+    void loadForReplay_cursorOnAnotherUsersRow_usesOnlyTheSeqBranch() {
+        var user  = seedUser();
+        var other = seedUser();
+        long recentButFar = insert(user, T0.minusSeconds(5));
+        insertMany(other, 55, T0);
+        long nearBelow = insert(user, T0);
+        long othersRow = insert(other, T0);
+
+        var page = adapter.loadForReplay(user, othersRow, 100);
+
+        assertThat(seqs(page.notices())).containsExactly(nearBelow).doesNotContain(recentButFar);
+    }
+
+    /** The overlap window is capped at {@code limit} rows, the closest below the cursor, and never truncates. */
+    @Test
+    void loadForReplay_overlapWindowOverTheLimit_keepsTheLimitHighestSeqsAtOrBelowTheCursor() {
+        var user = seedUser();
+        insertMany(user, 4, T0.minusSeconds(5));
+        long cursor = insert(user, T0);
+        var expected = jdbc.queryForList("""
+                SELECT seq FROM notifications WHERE user_id = ? AND seq <= ? ORDER BY seq DESC LIMIT 3
+                """, Long.class, user, cursor).reversed();
+
+        var page = adapter.loadForReplay(user, cursor, 3);
+
+        assertThat(seqs(page.notices())).containsExactlyElementsOf(expected).endsWith(cursor);
+        assertThat(page.truncated()).isFalse();
     }
 
     /** The overlap and the new rows are deduplicated by id and never include another user's rows. */

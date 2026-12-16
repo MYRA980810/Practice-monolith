@@ -14,8 +14,8 @@ public interface NotificationCursorSource {
     /**
      * The user's notifications to replay to a client reconnecting with cursor {@code n<afterSeq>}
      * (contract 3.5, D2/D3): the oldest {@code limit} with {@code seq > afterSeq}, plus the overlap
-     * window below the cursor, which brings back rows that committed after a higher {@code seq}
-     * (R6). Ascending by {@code seq}, each notification once; never another user's. May throw when
+     * window below the cursor (at most {@code limit} rows, the closest below it), which brings back
+     * rows that committed after a higher {@code seq} (R6). Ascending by {@code seq}, each notification once; never another user's. May throw when
      * the database is down.
      */
     ReplayPage loadForReplay(UUID userId, long afterSeq, int limit);
